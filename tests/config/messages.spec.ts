@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { HammerBlow } from '../../src/config/cults/judges/potentials'
+import { ITEMS } from '../../src/config/items'
 import localizedMessages from '../../src/config/messages'
 import { modifierTranslations } from '../../src/config/messages/modifiers'
 
@@ -33,4 +35,19 @@ test('uses Background terminology for the English game stat without changing ord
   expect(englishModifiers).toContain('Sacrifice (1) Background point')
   expect(localizedMessages.en.clans.shabathDescription).toContain('called the <b>Origin</b>')
   expect(localizedMessages.en.legacies.outlawDescription).toContain('Culture of origin')
+})
+
+test('Hammer Blow reduces Impact in the English details and modifier summary', () => {
+  const description = localizedMessages.en.potentials.hammerBlowDescription
+  const [modifier] = HammerBlow.modifiers
+  const summary = modifierTranslations[modifier]?.en
+
+  expect(description).toContain('Impact rating is reduced by (1) per Potential level')
+  expect(summary).toContain('Impact rating is reduced by (1) per Hammer Blow level')
+  expect(`${description} ${summary}`).not.toMatch(/\bShock\b/)
+})
+
+test('inventory uses Lead Bullet for the Flintlock Pistol caliber', () => {
+  expect(ITEMS.find(({ id }) => id === 'pistolet-a-silex')?.caliber).toBe('Lead Bullet')
+  expect(JSON.stringify(ITEMS)).not.toMatch(/\bballe en plomb\b/i)
 })

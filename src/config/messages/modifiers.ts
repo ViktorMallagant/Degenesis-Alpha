@@ -657,7 +657,7 @@ export const modifierTranslations: Record<string, { en: string; de: string }> = 
     de: "+1W pro Stufe auf CHA+Führung, um einen Mob gegen Gesetzesbrecher aufzuwiegeln."
   },
   "Le nombre de déclencheurs requis pour activer la propriété Choc est réduit de (1) par niveau.": {
-    en: "The number of triggers required to activate the Shock property is reduced by (1) per level.",
+    en: "The Judgment Hammer's Impact rating is reduced by (1) per Hammer Blow level.",
     de: "Die Anzahl der Auslöser, die zur Aktivierung der Eigenschaft Schock benötigt werden, wird um (1) pro Stufe verringert."
   },
   "Réussir INS+Empathie vs PSY+Volonté/Foi ennemi → +1D par niveau à toutes les attaques et défenses contre cet ennemi pour le reste du combat.": {
