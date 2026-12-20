@@ -87,6 +87,8 @@
       }
       .rank-tip.show { opacity: 1; visibility: visible; pointer-events: auto; }
       .rank-tip b { color: #ef9a9a; }
+      .rank-tip-missing:not(:last-child) { border-bottom: 1px solid #777; margin-bottom: 8px; padding-bottom: 6px; }
+      .rank-tip-missing ul { padding-left: 18px; margin: 2px 0 0; }
 
       /* Light theme adjustments */
       .v-theme--light .rank-badge { background: #222; color: #eee; }
@@ -116,7 +118,7 @@
     <script src="./pdf-inventory-fields.js?v=3"></script>
     <script src="./pdf-cult-relationships.js?v=4"></script>
     <script defer src="./fill-pdf.js?v=__FILL_PDF_VERSION__"></script>
-    <script defer src="./rank-tree.js"></script>
+    <script defer src="./rank-tree.js?v=2"></script>
   </head>
   <body>
     <div id="app"></div>

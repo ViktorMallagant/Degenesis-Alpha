@@ -139,7 +139,8 @@
                           <v-row>
                             <v-col cols="6" sm="2">
                               <v-text-field
-                                v-model="store.age"
+                                :model-value="store.age"
+                                @update:model-value="store.setAge"
                                 :label="$t('messages.age')"
                                 variant="underlined"
                               ></v-text-field>

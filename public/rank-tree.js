@@ -33,7 +33,6 @@
 
   waitForStore(function () {
     var store = window.__charStore;
-    var i18n = window.__i18n;
     var getRanks = window.__getRanks;
 
     function t(key) {
@@ -56,26 +55,39 @@
     }
 
     // ─── Observe DOM for mount point ───
-    var lastCult = null, lastClan = null, lastRank = null, lastEligible = "", lastMode = "";
+    var lastMount = null, lastCult = null, lastClan = null, lastLocale = null;
 
     new MutationObserver(function () { checkMount(); })
       .observe(document.body, { childList: true, subtree: true });
 
-    store.$subscribe(function () { checkMount(); });
+    store.$subscribe(function () {
+      checkMount();
+      refreshTooltip();
+    });
 
-    function checkMount(forceUpdate) {
+    function checkMount() {
       var mount = document.querySelector(".rank-tree-mount");
-      if (!mount) { lastCult = null; return; }
       var cn = store.cult ? store.cult.name : "";
       var cl = store.clan ? store.clan.name : "";
-      var rn = store.rank ? store.rank.name : "";
-      var md = store.editorMode || "";
-      var el = "";
-      try { el = Array.from(store.eligibleRanks).map(function(r){return r.name;}).sort().join(","); } catch(e){}
-      if (forceUpdate || cn !== lastCult || cl !== lastClan || rn !== lastRank || el !== lastEligible || md !== lastMode) {
-        lastCult = cn; lastClan = cl; lastRank = rn; lastEligible = el; lastMode = md;
-        renderTree(mount);
+      var locale = window.__i18n?.global?.locale?.value;
+      if (mount !== lastMount || cn !== lastCult || cl !== lastClan || locale !== lastLocale) {
+        lastMount = mount; lastCult = cn; lastClan = cl; lastLocale = locale;
+        hideTooltip();
+        if (mount) renderTree(mount);
       }
+      if (mount) updateBadges(mount);
+    }
+
+    function updateBadges(mount) {
+      var selected = store.rank?.name;
+      var eligible = new Set(Array.from(store.eligibleRanks, function (r) { return r.name; }));
+      mount.querySelectorAll(".rank-badge").forEach(function (badge) {
+        var isSelected = badge.dataset.rank === selected;
+        var isEligible = eligible.has(badge.dataset.rank);
+        badge.classList.toggle("selected", isSelected);
+        badge.classList.toggle("eligible", !isSelected && isEligible);
+        badge.classList.toggle("disabled", !isSelected && !isEligible);
+      });
     }
 
     // ─── Layout algorithm ───
@@ -421,13 +433,8 @@
 
       // Render badges first to measure widths
       var badgeEls = {};
-      var eligibleNames = {};
-      try {
-        Array.from(store.eligibleRanks).forEach(function (r) { eligibleNames[r.name] = true; });
-      } catch (e) {}
-
       layout.nodes.forEach(function (node) {
-        var el = makeBadge(node.rank, node.col, node.row, eligibleNames);
+        var el = makeBadge(node.rank, node.col, node.row);
         badgeEls[node.rank.name] = el;
         container.appendChild(el);
       });
@@ -562,15 +569,9 @@
       });
     }
 
-    function makeBadge(rank, col, row, eligibleNames) {
-      var isEligible = !!eligibleNames[rank.name];
-      var isFreeMode = store.editorMode === "free";
-      var isClickable = isEligible || isFreeMode;
-      var isSelected = store.rank && rank.name === store.rank.name;
-
+    function makeBadge(rank, col, row) {
       var div = document.createElement("div");
-      div.className = "rank-badge" +
-        (isSelected ? " selected" : isEligible ? " eligible" : isFreeMode ? " eligible" : " disabled");
+      div.className = "rank-badge";
       div.dataset.rank = rank.name;
       div.style.position = "absolute";
       div.style.left = col * COL_WIDTH + "px";
@@ -588,26 +589,21 @@
 
       // Click
       div.addEventListener("click", function () {
-        if (isClickable) store.setRank(rank);
+        if (store.eligibleRanks.has(rank)) store.setRank(rank);
       });
 
       // Hover: highlight requirements
-      div.addEventListener("mouseenter", function (ev) {
+      var items = rank.requiredSkills.flatMap(function (req) {
+        return req.items.map(function (item) { return item.skill; });
+      }).concat(rank.requiredOrigins.flatMap(function (req) { return req.items; }), rank.parentRanks, rank.requiredRanks);
+      div.addEventListener("mouseenter", function () {
         tipOverBadge = true;
-        var items = [];
-        rank.requiredSkills.forEach(function (s) { s.items.forEach(function (c) { items.push(c.skill); }); });
-        rank.requiredOrigins.forEach(function (s) { s.items.forEach(function (o) { items.push(o); }); });
-        items = items.concat(rank.parentRanks);
         store.setHighlighted.apply(store, items);
-        showTooltip(rank, div);
+        showTooltip(rank, div, items);
       });
 
       div.addEventListener("mouseleave", function () {
         tipOverBadge = false;
-        var items = [];
-        rank.requiredSkills.forEach(function (s) { s.items.forEach(function (c) { items.push(c.skill); }); });
-        rank.requiredOrigins.forEach(function (s) { s.items.forEach(function (o) { items.push(o); }); });
-        items = items.concat(rank.parentRanks);
         store.unsetHighlighted.apply(store, items);
         scheduleHide();
       });
@@ -621,6 +617,7 @@
     var hideTimer = null;
     var tipOverBadge = false;
     var tipOverTip = false;
+    var activeTip = null;
 
     function scheduleHide() {
       clearTimeout(hideTimer);
@@ -629,7 +626,7 @@
       }, 80);
     }
 
-    function showTooltip(rank, anchor) {
+    function showTooltip(rank, anchor, items) {
       clearTimeout(tooltipTimer);
       clearTimeout(hideTimer);
       if (!tip) {
@@ -639,52 +636,50 @@
         tip.addEventListener("mouseleave", function () { tipOverTip = false; scheduleHide(); });
         document.body.appendChild(tip);
       }
-      var desc = t("ranks." + rank.name + "Description");
-      var descEmpty = !desc || desc === "ranks." + rank.name + "Description";
-
-      var isEligible = store.editorMode === "free" || (store.eligibleRanks && Array.from(store.eligibleRanks).some(function(r){ return r.name === rank.name; }));
-      var missingHtml = "";
-      if (!isEligible) {
-        var missing = [];
-        rank.requiredSkills.forEach(function(req) {
-          try { if (!req.check(store.skillValues)) missing.push(req.format(t)); } catch(e){}
-        });
-        rank.requiredOrigins.forEach(function(req) {
-          try { if (!req.check(store.originValues)) missing.push(req.format(t)); } catch(e){}
-        });
-        if (rank.parentRanks.length > 0) {
-          var anyParentEligible = rank.parentRanks.some(function(p) {
-            return p.isEligible(store.cult, store.skillValues, store.originValues, store.clan);
-          });
-          if (!anyParentEligible) {
-            var parentNames = rank.parentRanks.map(function(p) { return t("ranks." + p.name); }).join(" / ");
-            missing.push(parentNames);
-          }
-        }
-        if (rank.requiredRanks && rank.requiredRanks.length > 0) {
-          var anyRequiredEligible = rank.requiredRanks.some(function(r) {
-            return r.isEligible(store.cult, store.skillValues, store.originValues, store.clan);
-          });
-          if (!anyRequiredEligible) {
-            var reqNames = rank.requiredRanks.map(function(r) { return t("ranks." + r.name); }).join(" / ");
-            missing.push(reqNames);
-          }
-        }
-        if (missing.length > 0) {
-          var label = t("messages.missingConditions") || "Conditions manquantes";
-          missingHtml = '<hr style="border-color:#555;margin:10px 0"><span style="color:#ef9a9a;font-weight:bold">' + label + '</span><br>' +
-            missing.map(function(m){ return "• " + m; }).join("<br>");
-        }
-      }
-
-      if (descEmpty && !missingHtml) {
-        tip.classList.remove("show");
-        return;
-      }
-
       tip.classList.remove("show");
-      tip.innerHTML = (descEmpty ? "" : desc) + missingHtml;
+      activeTip = { rank: rank, anchor: anchor, items: items, ready: false };
+      tip.scrollTop = 0;
+      refreshTooltip();
+      tooltipTimer = setTimeout(function () {
+        activeTip.ready = true;
+        refreshTooltip();
+      }, 500);
+    }
 
+    function refreshTooltip() {
+      if (!activeTip) return;
+      var anchor = activeTip.anchor;
+      var rank = activeTip.rank;
+      var descKey = "ranks." + rank.name + "Description";
+      var desc = t(descKey);
+      if (desc === descKey) desc = "";
+      var missing = store.missingRankPrerequisites(rank, t);
+      var label = t("messages.missingConditions");
+      var contentKey = JSON.stringify([desc, label, missing]);
+      if (activeTip.contentKey !== contentKey) {
+        activeTip.contentKey = contentKey;
+        tip.innerHTML = desc;
+        if (missing.length) {
+          var section = document.createElement("div");
+          section.className = "rank-tip-missing";
+          var heading = document.createElement("b");
+          heading.textContent = label;
+          section.appendChild(heading);
+          var list = document.createElement("ul");
+          missing.forEach(function (requirement) {
+            var item = document.createElement("li");
+            item.textContent = requirement;
+            list.appendChild(item);
+          });
+          section.appendChild(list);
+          tip.prepend(section);
+        }
+      }
+      tip.classList.toggle("show", activeTip.ready && !!(desc || missing.length));
+      positionTooltip(anchor);
+    }
+
+    function positionTooltip(anchor) {
       var rect = anchor.getBoundingClientRect();
       var tipW = Math.min(420, window.innerWidth - 20);
       tip.style.maxWidth = tipW + "px";
@@ -696,11 +691,6 @@
       if (top < 5) top = rect.bottom + 8;
       tip.style.left = left + "px";
       tip.style.top = top + "px";
-
-      tip.offsetHeight;
-      tooltipTimer = setTimeout(function () {
-        tip.classList.add("show");
-      }, 500);
     }
 
     function hideTooltip() {
@@ -708,7 +698,12 @@
       clearTimeout(hideTimer);
       tipOverBadge = false;
       tipOverTip = false;
+      var previous = activeTip;
+      activeTip = null;
+      if (previous) store.unsetHighlighted.apply(store, previous.items);
       if (tip) tip.classList.remove("show");
     }
+
+    checkMount();
   });
 })();

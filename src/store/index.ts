@@ -24,13 +24,13 @@ import {
   type Property
 } from '@/config/properties'
 import { eligibleRanks, minimumRank, rankByName } from '@/config/ranks'
-import type { Rank } from '@/config/ranks/ranks'
+import type { Rank, RankEligibilityContext } from '@/config/ranks/ranks'
 import { defineStore } from 'pinia'
 import config from '../config'
 import { Cults } from '@/config/cults/cults'
 import browserStorage from './browserStorage'
 import { Character } from './character'
-import type { Culture, Concept, Cult } from '@/config/model'
+import type { Culture, Concept, Cult, Translator } from '@/config/model'
 import { i18n } from '@/i18n'
 import { modifierTranslations } from '@/config/messages/modifiers'
 import {
@@ -748,8 +748,17 @@ export const useCharacterStore = defineStore('character', {
         return o.withValue(value)
       })
     },
+    rankEligibilityContext(): RankEligibilityContext {
+      const age = Number.parseInt(this.age, 10)
+      return { age: Number.isNaN(age) ? undefined : age }
+    },
     eligibleRanks(): Set<Rank> {
-      return eligibleRanks(this.cult, this.skillValues, this.originValues, this.clan)
+      return eligibleRanks(this.cult, this.skillValues, this.originValues, this.clan, this.rankEligibilityContext)
+    },
+    missingRankPrerequisites(): (rank: Rank, translator: Translator) => string[] {
+      return (rank, translator) => rank.missingPrerequisites(
+        this.skillValues, this.originValues, this.eligibleRanks, this.rankEligibilityContext, translator
+      )
     },
     eligiblePotentials(): Set<Potential> {
       return eligiblePotentials(
@@ -842,6 +851,7 @@ export const useCharacterStore = defineStore('character', {
           const legacy = AllLegacies.find(l => l.name === name)
           legacy && this.setLegacy(legacy, v)
         })
+      this.age = character.age || ''
       if (character.rank) {
         const rank = rankByName(character.rank || '')
         if (rank) {
@@ -850,7 +860,6 @@ export const useCharacterStore = defineStore('character', {
       } else {
         this.setRank(minimumRank(this.cult, this.clan))
       }
-      this.age = character.age || ''
       this.gender = character.gender || ''
       this.height = character.height || ''
       this.weight = character.weight || ''
@@ -992,7 +1001,7 @@ export const useCharacterStore = defineStore('character', {
     },
     setRank(rank: Rank) {
       if (rank.cult.name == this.cult.name) {
-        if (rank.isEligible(this.cult, this.skillValues, this.originValues, this.clan)) {
+        if (rank.isEligible(this.cult, this.skillValues, this.originValues, this.clan, this.rankEligibilityContext)) {
           this.rank = rank
         }
       }
@@ -1188,6 +1197,10 @@ export const useCharacterStore = defineStore('character', {
     setCharacterName(name: string) {
       this.characterName = name
     },
+    setAge(age: string) {
+      this.age = age
+      if (!this.eligibleRanks.has(this.rank)) this.adjustRank()
+    },
     setManualLC(value: number | null) {
       this.manualLC = value
       if (this.editorMode === EditorMode.Free) {
@@ -1213,7 +1226,7 @@ export const useCharacterStore = defineStore('character', {
       this.expertLCModified = false
     },
     adjustRank() {
-      if (!this.rank.isEligible(this.cult, this.skillValues, this.originValues, this.clan)) {
+      if (!this.rank.isEligible(this.cult, this.skillValues, this.originValues, this.clan, this.rankEligibilityContext)) {
         this.rank = minimumRank(this.cult, this.clan)
       }
       this.adjustPotentials()

@@ -113,6 +113,28 @@ export class Rank implements Translatable {
       this.contextRequirements.map((requirement) => requirement.format(translator))
     )
   }
+
+  missingPrerequisites(
+    skills: Value<SkillWithAttribute>[],
+    origins: Value<Origin>[],
+    eligibleRanks: ReadonlySet<Rank>,
+    context: RankEligibilityContext,
+    translator: Translator
+  ): string[] {
+    const missing = [
+      ...this.requiredSkills.filter(requirement => !requirement.check(skills)),
+      ...this.requiredOrigins.filter(requirement => !requirement.check(origins)),
+      ...this.contextRequirements.filter(requirement => !requirement.check(context))
+    ].map(requirement => requirement.format(translator))
+
+    // Each rank group is an alternative: any eligible member satisfies that group.
+    for (const group of [this.parentRanks, this.requiredRanks]) {
+      if (group.length && !group.some(rank => eligibleRanks.has(rank))) {
+        missing.push(group.map(rank => rank.format(translator)).join(' / '))
+      }
+    }
+    return missing
+  }
 }
 
 export const cultRank =
