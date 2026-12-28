@@ -1,6 +1,13 @@
 export const messages = {
   de: {
     locale: 'Sprache',
+    discordAccount: {
+      signIn: 'Mit Discord anmelden',
+      signOut: 'Abmelden',
+      signedIn: 'Bei Discord angemeldet',
+      signInError: 'Discord-Anmeldung fehlgeschlagen. Bitte versuche es erneut.',
+      signOutError: 'Abmelden fehlgeschlagen. Bitte versuche es erneut.'
+    },
     name: 'Name',
     age: 'Alter',
     rank: 'Rang',
@@ -244,6 +251,13 @@ export const messages = {
   },
   en: {
     locale: 'language',
+    discordAccount: {
+      signIn: 'Sign in with Discord',
+      signOut: 'Sign out',
+      signedIn: 'Signed in with Discord',
+      signInError: 'Discord sign-in could not be completed. Please try again.',
+      signOutError: 'Could not sign out. Please try again.'
+    },
     name: 'Name',
     age: 'Age',
     rank: 'Rank',
@@ -486,6 +500,13 @@ export const messages = {
   },
   fr: {
     locale: 'langage',
+    discordAccount: {
+      signIn: 'Se connecter avec Discord',
+      signOut: 'Se déconnecter',
+      signedIn: 'Connecté avec Discord',
+      signInError: 'La connexion à Discord a échoué. Réessayez.',
+      signOutError: 'La déconnexion a échoué. Réessayez.'
+    },
     name: 'Nom',
     age: 'Âge',
     rank: 'Rang',

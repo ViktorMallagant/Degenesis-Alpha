@@ -11,6 +11,7 @@
         <v-sheet color="grey-darken-4" class="pl-4"> </v-sheet>
         <v-divider></v-divider>
         <v-list>
+          <DiscordAccount />
           <v-list-item
             role="button"
             link
@@ -261,6 +262,7 @@ import NpcGeneratorTab from '@/components/NpcGeneratorTab.vue'
 import NpcSimpleGeneratorTab from '@/components/NpcSimpleGeneratorTab.vue'
 import NameGeneratorTab from '@/components/NameGeneratorTab.vue'
 import CharactersTab from '@/components/CharactersTab.vue'
+import DiscordAccount from '@/components/DiscordAccount.vue'
 import CultRelationshipsTab from '@/components/CultRelationshipsTab.vue'
 import OtherTab from '@/components/OtherTab.vue'
 import config from '@/config'

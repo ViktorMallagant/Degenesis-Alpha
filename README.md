@@ -12,7 +12,7 @@ Available in **French, English and German**.
 - Full character creation flow (Culture / Concept / Cult / Clan, attributes, skills, origins, Potentials, Legacies, ranks…)
 - Three editor modes: Strict, Normal, and Expert (no limits, manual Dinars/Drafts entry)
 - Character gallery page with portrait cards, quick share, and delete
-- Characters are saved locally in your browser (no account, no server-side storage)
+- Characters are saved locally in your browser. Optional Discord sign-in does not sync local sheets or grant campaign access.
 
 ### Portrait
 - Upload a portrait image (auto-compressed to save storage space)
@@ -45,7 +45,7 @@ Available in **French, English and German**.
 
 Working on this application requires the following:
 
-- `nodejs` 18.x
+- Node.js 22 or newer
 - `npm`
 
 In order to get to work, run:
@@ -73,6 +73,14 @@ The local development server may be started with
 ```
 npm run dev
 ```
+
+For local Discord sign-in testing, set `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` and add the exact local app URL
+(for example `http://localhost:5173/Degenesis-Alpha/`) to Supabase's Auth
+redirect allowlist. For GitHub Pages, allow `https://viktormallagant.github.io/Degenesis-Alpha/`.
+Use the Supabase callback URL in Discord's OAuth2 settings. Never place the
+Discord client secret, database password, or a Supabase secret key in frontend
+configuration. Without publishable configuration, the editor runs locally as before.
 
 ## Credits
 

@@ -21,11 +21,14 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://usrhhnmfltkmlcaibicd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_wHBm0I-YPo1dLeGq1pD0mg_L-uZDyXi
 
       - uses: actions/upload-pages-artifact@v3
         with:
