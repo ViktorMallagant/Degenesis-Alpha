@@ -6,7 +6,7 @@
       <div class="inv-stat-chip">
         <span class="inv-stat-label">{{ currencyLabel }}</span>
         <input
-          v-if="store.editorMode === 'free'"
+          v-if="store.editorMode === 'free' && !readonly"
           type="number"
           :value="store.remainingLC"
           @change="e => { const v = (e.target as HTMLInputElement).value; const bonus = store.hasLandlord ? 1000 : 0; store.setManualLC(v === '' ? null : Number(v) - bonus + store.spentLC) }"
@@ -78,7 +78,7 @@
       <v-spacer></v-spacer>
 
       <!-- Sélecteur de mode -->
-      <div class="d-flex align-center gap-2">
+      <div v-if="!readonly" class="d-flex align-center gap-2">
         <span class="text-caption text-uppercase inv-muted mr-1">Resources Mode</span>
         <v-btn-toggle v-model="store.resourceMode" density="compact" variant="outlined" divided mandatory>
           <v-btn value="A" size="small">
@@ -133,7 +133,7 @@
               <th>Tech.</th>
               <th>Slots</th>
               <th>Acquired via</th>
-              <th></th>
+              <th v-if="!readonly"></th>
             </tr>
           </thead>
           <tbody>
@@ -182,7 +182,7 @@
                     </v-chip>
                   </div>
                 </td>
-                <td>
+                <td v-if="!readonly">
                   <div class="d-flex align-center gap-1">
                     <select
                       v-if="group.item.levelable"
@@ -210,7 +210,7 @@
       </div>
 
       <!-- ── Catalogue ── -->
-      <div class="inv-section">
+      <div v-if="!readonly" class="inv-section">
         <div class="inv-section-title">Catalog</div>
 
         <!-- Filtres -->
@@ -415,6 +415,7 @@ import { getPropertyDescription, parseProperties } from '@/config/items/properti
 import { Attributes, Skills } from '@/config/properties'
 import HoverTooltip from '@/components/HoverTooltip.vue'
 
+defineProps<{ readonly?: boolean }>()
 const store = useCharacterStore()
 const i18n = useI18n()
 const currencyLabel = computed(() => store.culture?.name === 'africa' ? 'Dinars' : 'Drafts')

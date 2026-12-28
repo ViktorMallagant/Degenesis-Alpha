@@ -23,6 +23,10 @@
               <v-icon :icon="mdiAccountGroup"></v-icon>
             </template>
           </v-list-item>
+          <v-list-item v-if="accountId" role="button" link @click="openCampaignRoster"
+            :variant="campaignRosterMode ? 'tonal' : 'plain'" :prepend-icon="mdiCloudOutline">
+            Campaign Roster
+          </v-list-item>
           <v-divider class="mt-2 mb-2"></v-divider>
           <v-list-item role="button" link class="createNewCharacterButton">
             {{ $t('messages.createNewCharacter') }}
@@ -158,7 +162,11 @@
         </template>
       </v-app-bar>
     </div>
-    <v-main v-if="charactersGalleryMode" class="bg-grey-darken-4">
+    <v-main v-if="campaignRosterMode && accountId">
+      <CampaignRoster :key="accountId" :account-id="accountId" :gm="isCampaignGm"
+        @open="openCloudCharacter" @membership="campaignMember = $event" />
+    </v-main>
+    <v-main v-else-if="charactersGalleryMode" class="bg-grey-darken-4">
       <CharactersTab
         :characters="appStore.getStoredCharacters"
         :active-character-name="store.characterName"
@@ -189,7 +197,24 @@
       v-else-if="store.characterName.length > 0"
       :class="[tab == 'sheet' ? 'bg-grey-lighten-3' : '', isSharedView ? 'shared-view-mode' : '']"
     >
-      <v-tabs v-model="tab" bg-color="grey-darken-3">
+      <div v-if="accountId && !openedFromShare && (!isSharedView || cloudEntry)" class="px-4 py-2 bg-grey-darken-4 d-flex flex-wrap align-center" style="gap: 8px">
+        <template v-if="cloudEntry">
+          <span class="mr-2">{{ cloudLabel }}</span>
+          <v-btn size="small" variant="text" @click="openCampaignRoster" :disabled="cloudBusy">Back to roster</v-btn>
+          <template v-if="canEditCloud">
+            <v-btn size="small" variant="tonal" @click="saveCloud(false)" :disabled="!cloudDirty || cloudBusy">Save to cloud</v-btn>
+            <v-btn v-if="!cloudEntry.is_npc && (cloudDirty || cloudEntry.review_status === 'draft' || cloudEntry.review_status === 'changes_requested')"
+              size="small" color="primary" @click="saveCloud(true)" :disabled="cloudBusy">Submit for GM review</v-btn>
+            <span v-if="cloudDirty" class="text-caption" role="status">Unsaved changes</span>
+          </template>
+        </template>
+        <template v-else-if="campaignAccess">
+          <v-btn size="small" variant="tonal" @click="copyToCloud(false)" :disabled="cloudBusy">Save to cloud</v-btn>
+          <v-btn v-if="isCampaignGm" size="small" variant="outlined" @click="copyToCloud(true)" :disabled="cloudBusy">Save as GM-only NPC</v-btn>
+          <span class="text-caption">Your local copy stays in the gallery.</span>
+        </template>
+      </div>
+      <v-tabs v-model="tab" bg-color="grey-darken-3" show-arrows>
         <v-tab value="edit">{{ $t('messages.editCharacter') }}</v-tab>
         <v-tab value="sheet">{{ $t('messages.characterSheet') }}</v-tab>
         <v-tab value="cult-relationships">{{ $t('messages.cultRelationships.title') }}</v-tab>
@@ -203,7 +228,7 @@
         </v-window-item>
         <v-window-item value="sheet">
           <div class="bg-grey-lighten-3">
-            <Sheet></Sheet>
+            <Sheet :readonly="!!cloudEntry && isSharedView" />
           </div>
         </v-window-item>
         <v-window-item value="cult-relationships">
@@ -215,10 +240,11 @@
         <template v-if="privateSheetOwner">
           <v-window-item v-for="kind in privateSheetKinds" :key="kind" :value="kind">
             <PrivateCharacterSheet
-              :key="JSON.stringify([privateSheetOwner, store.characterName])"
+              :key="JSON.stringify([privateSheetOwner, cloudEntry?.id ?? store.characterName])"
               :kind="kind"
               :owner-id="privateSheetOwner"
               :character-name="store.characterName"
+              :cloud-character-id="cloudEntry?.id"
             />
           </v-window-item>
         </template>
@@ -227,6 +253,9 @@
     <div v-else class="bg-grey-darken-4">
       <IntroPage></IntroPage>
     </div>
+    <v-snackbar v-model="cloudMessageVisible" :color="cloudMessageError ? 'error' : 'green-darken-2'" timeout="6500">
+      {{ cloudMessage }}
+    </v-snackbar>
     <v-snackbar v-model="ownCharSnackbar" timeout="6000" color="blue-darken-2">
       C'est ta propre fiche — elle s'est ouverte depuis ta sauvegarde locale.
     </v-snackbar>
@@ -278,7 +307,11 @@ import DiscordAccount from '@/components/DiscordAccount.vue'
 import CultRelationshipsTab from '@/components/CultRelationshipsTab.vue'
 import OtherTab from '@/components/OtherTab.vue'
 import PrivateCharacterSheet from '@/components/PrivateCharacterSheet.vue'
+import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
+import { getCloudCopyId } from '@/store/privateSheetLink'
+import { CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, normalizeCloudSheet,
+  playerMembership, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
 import config from '@/config'
 import { useCharacterStore } from '@/store'
 import type { Character } from '@/store/character'
@@ -290,12 +323,13 @@ import {
   mdiAccountQuestionOutline,
   mdiBookOpenVariant,
   mdiClockOutline,
+  mdiCloudOutline,
   mdiCogOutline,
   mdiImport,
   mdiInformation,
   mdiTagTextOutline
 } from '@mdi/js'
-import { ref, computed, watch, provide, onMounted } from 'vue'
+import { ref, computed, watch, provide, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDisplay, useTheme } from 'vuetify'
 import type { VFileInput, VForm } from 'vuetify/components'
@@ -312,10 +346,36 @@ provide('isSharedView', isSharedView)
 const ownCharSnackbar = ref(false)
 const incomingShare = new URLSearchParams(window.location.hash.slice(1))
 const openedFromShare = ref(incomingShare.has('bb') || incomingShare.has('view'))
-const gmUserId = useCampaignGm()
+const accountId = ref<string | null>(null)
+const gmUserId = useCampaignGm(accountId)
+const isCampaignGm = computed(() => !!accountId.value && gmUserId.value === accountId.value)
+const campaignMember = ref(false)
+const campaignAccess = computed(() => isCampaignGm.value || campaignMember.value)
+const cloudEntry = ref<CampaignEntry | null>(null)
+const cloudBaseline = ref('')
+const cloudBusy = ref(false)
+const cloudMessageVisible = ref(false)
+const cloudMessage = ref('')
+const cloudMessageError = ref(false)
+const canEditCloud = computed(() => !!cloudEntry.value && !!accountId.value &&
+  cloudEntry.value.owner_id === accountId.value && (isCampaignGm.value || (!cloudEntry.value.is_npc && campaignMember.value)))
+const cloudDirty = computed(() => canEditCloud.value && JSON.stringify(store.asCharacter) !== cloudBaseline.value)
+const cloudLabel = computed(() => {
+  const row = cloudEntry.value
+  if (!row) return ''
+  if (row.is_npc) return row.player_facing ? 'Cloud · Player Facing NPC' : 'Cloud · GM Only NPC'
+  return `Cloud · ${campaignStatusLabels[row.review_status]}`
+})
+provide('isCloudCharacter', computed(() => !!cloudEntry.value))
 const privateSheetKinds = ['dossier', 'gm-notes'] as const
 const privateSheetOwner = computed(() =>
-  !isSharedView.value && !openedFromShare.value ? gmUserId.value : null)
+  isCampaignGm.value && !openedFromShare.value && (cloudEntry.value || !isSharedView.value) ? gmUserId.value : null)
+
+function notifyCloud(message: string, error = false) {
+  cloudMessage.value = message
+  cloudMessageError.value = error
+  cloudMessageVisible.value = true
+}
 
 onMounted(async () => {
   const bbKey = incomingShare.get('bb')
@@ -331,7 +391,7 @@ onMounted(async () => {
       parsed = await decodeCharacter(viewParam) as Character
     }
 
-    if (parsed?.storageVersion === 'v1') {
+    if (parsed?.storageVersion === 'v1' && openedFromShare.value && !cloudEntry.value) {
       if (browserStorage.characterIsStored(parsed.name)) {
         // C'est la fiche de l'utilisateur courant — ouvrir depuis le local
         const local = browserStorage.loadCharacter(parsed.name)
@@ -412,7 +472,7 @@ watch(
   () => store.$state,
   (state) => {
     // we can't sensibly persist characters without a name, as the name is the storage key
-    if (state.characterName && state.characterName.length > 0 && !isSharedView.value) {
+    if (state.characterName && state.characterName.length > 0 && !isSharedView.value && !cloudEntry.value) {
       browserStorage.storeCharacter(store.asCharacter)
       appStore.refresh()
     }
@@ -424,7 +484,8 @@ const newCharacterName = ref('')
 const createNewCharacterDialog = ref(false)
 const createNewCharacter = () => {
   const newName = newCharacterName.value.trim()
-  if (!characterExists(newName)) {
+  if (!characterExists(newName) && canLeaveCloud()) {
+    clearCloud()
     setUtilityMode(null)
     isSharedView.value = false
     openedFromShare.value = false
@@ -440,39 +501,184 @@ const createNewCharacter = () => {
 
 const characterExists = browserStorage.characterIsStored
 
-type UtilityMode = 'characters' | 'npc' | 'name' | null
+type UtilityMode = 'characters' | 'npc' | 'name' | 'campaign' | null
 const utilityMode = ref<UtilityMode>(null)
 const charactersGalleryMode = computed(() => utilityMode.value === 'characters')
 const npcGeneratorMode = computed(() => utilityMode.value === 'npc')
 const nameGeneratorMode = computed(() => utilityMode.value === 'name')
+const campaignRosterMode = computed(() => utilityMode.value === 'campaign')
 const npcTab = ref('detailed')
 
 const setUtilityMode = (mode: UtilityMode) => {
   utilityMode.value = mode
 }
 
+function canLeaveCloud() {
+  return !cloudBusy.value && (!cloudDirty.value || window.confirm('Leave this sheet without saving your cloud changes?'))
+}
+
+function clearCloud() {
+  if (cloudEntry.value) store.$reset()
+  cloudEntry.value = null
+  cloudBaseline.value = ''
+}
+
+function showCloudCharacter(entry: CampaignEntry, sheet: Character) {
+  // Set the cloud identity before touching the store to keep cloud data out of the local gallery.
+  cloudEntry.value = entry
+  openedFromShare.value = false
+  isSharedView.value = !canEditCloud.value
+  try {
+    store.loadCharacter(sheet)
+    cloudBaseline.value = JSON.stringify(store.asCharacter)
+  } catch (error) {
+    clearCloud()
+    throw error
+  }
+  tab.value = 'edit'
+  setUtilityMode(null)
+  showNavigationDrawer.value = !mobile.value
+}
+
+const cloudError = (error: unknown) => error instanceof CampaignConflict
+  ? 'This sheet changed on another device or in the GM dashboard. Reopen it from the roster before saving again.'
+  : error instanceof CampaignSheetTooLarge ? 'The sheet is too large for cloud storage. Try a smaller portrait.'
+    : 'Could not complete the cloud operation. Check your campaign access and try again.'
+
+async function openCloudCharacter(id: string) {
+  const user = accountId.value
+  if (!user || cloudBusy.value) return
+  cloudBusy.value = true
+  try {
+    const entry = await getCampaignCharacter(id)
+    if (accountId.value !== user || !campaignRosterMode.value) return
+    if (!entry) return notifyCloud('This sheet is no longer available to your account.', true)
+    showCloudCharacter(entry, entry.sheet)
+  } catch (error) {
+    if (accountId.value === user) notifyCloud(cloudError(error), true)
+  } finally {
+    cloudBusy.value = false
+  }
+}
+
+async function copyToCloud(npc: boolean) {
+  const user = accountId.value
+  if (!user || !campaignAccess.value || cloudBusy.value || isSharedView.value || cloudEntry.value || (npc && !isCampaignGm.value)) return
+  cloudBusy.value = true
+  try {
+    const sheet = normalizeCloudSheet(store.asCharacter)
+    const id = getCloudCopyId(sheet.name, user, isCampaignGm.value)
+    const existing = await getCampaignCharacter(id)
+    if (accountId.value !== user) return
+    if (existing) {
+      if (existing.owner_id !== user || existing.is_npc !== npc) {
+        return notifyCloud('This local character already has a different cloud copy. Open it from the roster.', true)
+      }
+      if (!window.confirm('A cloud copy already exists. Open it without replacing it with your local edits?')) return
+      showCloudCharacter(existing, existing.sheet)
+    } else {
+      const created = await createCampaignCharacter(id, user, sheet, npc)
+      if (accountId.value !== user) return
+      showCloudCharacter(created, sheet)
+      notifyCloud('Saved to the campaign roster. Your local copy is unchanged.')
+    }
+  } catch (error) {
+    if (accountId.value === user) notifyCloud(cloudError(error), true)
+  } finally {
+    cloudBusy.value = false
+  }
+}
+
+async function saveCloud(submit: boolean) {
+  const entry = cloudEntry.value
+  const user = accountId.value
+  if (!entry || !user || !canEditCloud.value || cloudBusy.value || (!submit && !cloudDirty.value) || (entry.is_npc && submit)) return
+  cloudBusy.value = true
+  const baseline = JSON.stringify(store.asCharacter)
+  const sheet = JSON.parse(baseline) as Character
+  try {
+    if (entry.is_npc && entry.player_facing && !window.confirm('Save these changes to the sheet visible to campaign players?')) return
+    if (!entry.is_npc && !submit && entry.review_status !== 'draft' && !window.confirm(
+      'Save as a private draft? The GM won’t see this version until you submit it for review again.'
+    )) return
+    const updated = await updateCampaignCharacter(entry, {
+      sheet,
+      ...(!entry.is_npc ? { review_status: submit ? 'submitted' : 'draft' } : {})
+    })
+    if (accountId.value !== user || cloudEntry.value?.id !== entry.id) return
+    cloudEntry.value = updated
+    cloudBaseline.value = baseline
+    notifyCloud(submit ? 'Submitted for GM review.' : 'Saved to the campaign roster.')
+  } catch (error) {
+    if (accountId.value === user) notifyCloud(cloudError(error), true)
+  } finally {
+    cloudBusy.value = false
+  }
+}
+
+function openCampaignRoster() {
+  if (!canLeaveCloud()) return
+  clearCloud()
+  setUtilityMode('campaign')
+  showNavigationDrawer.value = !mobile.value
+}
+
+watch(accountId, (user, _previous, onCleanup) => {
+  let current = true
+  campaignMember.value = false
+  cloudMessageVisible.value = false
+  clearCloud()
+  // The account ref updates inside Supabase's auth callback. Defer the query until it returns.
+  const membershipTimer = user ? setTimeout(() => {
+    void playerMembership(user).then(member => {
+      if (current) campaignMember.value = member
+    }).catch(() => { /* Local editing remains available when the roster is not configured. */ })
+  }, 0) : undefined
+  if (!user && campaignRosterMode.value) setUtilityMode(null)
+  onCleanup(() => { current = false; clearTimeout(membershipTimer) })
+}, { flush: 'sync' })
+
+watch(canEditCloud, (editable) => {
+  if (cloudEntry.value) isSharedView.value = !editable
+})
+
+function warnAboutCloudChanges(event: BeforeUnloadEvent) {
+  if (!cloudDirty.value && !cloudBusy.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', warnAboutCloudChanges))
+onUnmounted(() => window.removeEventListener('beforeunload', warnAboutCloudChanges))
+
 ;(window as any).__charactersGalleryMode = charactersGalleryMode
 ;(window as any).__npcGeneratorMode = npcGeneratorMode
 ;(window as any).__nameGeneratorMode = nameGeneratorMode
 
 const openNpcGenerator = () => {
+  if (!canLeaveCloud()) return
+  clearCloud()
   setUtilityMode('npc')
   showNavigationDrawer.value = !mobile.value
 }
 
 const openNameGenerator = () => {
+  if (!canLeaveCloud()) return
+  clearCloud()
   setUtilityMode('name')
   showNavigationDrawer.value = !mobile.value
 }
 
 const openCharactersGallery = () => {
+  if (!canLeaveCloud()) return
+  clearCloud()
   setUtilityMode('characters')
   showNavigationDrawer.value = !mobile.value
 }
 
 const loadCharacterFromGallery = (characterName: string) => {
   const character = browserStorage.loadCharacter(characterName)
-  if (character) {
+  if (character && canLeaveCloud()) {
+    clearCloud()
     isSharedView.value = false
     openedFromShare.value = false
     store.loadCharacter(character)
@@ -503,7 +709,8 @@ const importCharacter = async () => {
     const content = await importFile.value.files[0].text()
     try {
       const parsed: Character = JSON.parse(content)
-      if (parsed && parsed.storageVersion === 'v1') {
+      if (parsed && parsed.storageVersion === 'v1' && canLeaveCloud()) {
+        clearCloud()
         setUtilityMode(null)
         isSharedView.value = false
         openedFromShare.value = false

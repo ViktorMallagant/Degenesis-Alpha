@@ -1,0 +1,50 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { describe, expect, it, vi } from 'vitest'
+import { useCharacterStore } from '@/store'
+import { CampaignConflict, normalizeCloudSheet, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
+
+vi.mock('@/auth/supabase', () => ({ supabase: { from: vi.fn() } }))
+import { supabase } from '@/auth/supabase'
+
+const sample = { storageVersion: 'v1', name: 'Ori', attributes: [], skills: [], origins: [] }
+
+describe('campaign character data', () => {
+  it('round-trips a regular character without carrying private or deployment data', () => {
+    setActivePinia(createPinia())
+    const store = useCharacterStore()
+    const image = 'data:image/jpeg;base64,AAAA'
+    const sheet = normalizeCloudSheet({ ...sample, portrait: image, portraitFiche: image,
+      portraitOriginal: image, biography: 'private', gmNotes: 'private', player_facing: true,
+      other: { notes: ['Player sheet note'] }, statusPermanentSporeInfestations: [2] })
+    store.loadCharacter(sheet)
+    expect(store.asCharacter).toMatchObject({ name: 'Ori', portrait: image, portraitFiche: image,
+      other: { notes: expect.arrayContaining(['Player sheet note']) }, statusPermanentSporeInfestations: [2] })
+    expect(sheet).not.toHaveProperty('portraitOriginal')
+    expect(sheet).not.toHaveProperty('biography')
+    expect(sheet).not.toHaveProperty('gmNotes')
+    expect(sheet).not.toHaveProperty('player_facing')
+  })
+
+  it('normalizes uploaded fields and does not load third-party or SVG portraits', () => {
+    const sheet = normalizeCloudSheet({ ...sample, skills: [null, ['primal', 3], ['focus', '4']],
+      inventory: [null, { itemId: 'gear', level: 2, free: true }],
+      portrait: 'https://example.com/track', portraitFiche: 'data:image/svg+xml;base64,AAAA',
+      legacyChoices: { gifted: { skills: [1, 'primal'] } }
+    })
+    expect(sheet.skills).toEqual([['primal', 3]])
+    expect(sheet.inventory).toMatchObject([{ itemId: 'gear', level: 2, free: true }])
+    expect(sheet.legacyChoices?.gifted.skills).toEqual(['primal'])
+    expect(sheet.portrait).toBeUndefined()
+    expect(sheet.portraitFiche).toBeUndefined()
+  })
+
+  it('refuses to silently overwrite a newer cloud revision', async () => {
+    const row: CampaignEntry = { id: 'character-id', owner_id: 'owner', character_name: 'Ori', cult: null,
+      is_npc: false, player_facing: false, review_status: 'submitted', revision: 2, updated_at: 'now' }
+    const request = { update: vi.fn(() => request), select: vi.fn(() => request),
+      eq: vi.fn(() => request), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }) }
+    vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+    await expect(updateCampaignCharacter(row, { review_status: 'approved' })).rejects.toBeInstanceOf(CampaignConflict)
+    expect(request.eq.mock.calls).toEqual([['id', row.id], ['revision', row.revision]])
+  })
+})

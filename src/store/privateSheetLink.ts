@@ -23,3 +23,12 @@ export function movePrivateSheetLink(oldName: string, newName: string): void {
 export function removePrivateSheetLink(name: string): void {
   localStorage.removeItem(key(name))
 }
+
+export function getCloudCopyId(name: string, accountId: string, gm: boolean): string {
+  const source = getPrivateSheetId(name)
+  if (gm) return source
+  const copyKey = `campaign-copy:${accountId}:${source}`
+  const id = localStorage.getItem(copyKey) ?? crypto.randomUUID()
+  localStorage.setItem(copyKey, id)
+  return id
+}

@@ -1,7 +1,7 @@
-import { onMounted, onUnmounted, ref, readonly } from 'vue'
+import { onMounted, onUnmounted, ref, readonly, type Ref } from 'vue'
 import { supabase } from './supabase'
 
-export function useCampaignGm() {
+export function useCampaignGm(accountId?: Ref<string | null>) {
   const gmUserId = ref<string | null>(null)
   let subscription: { unsubscribe: () => void } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -13,6 +13,7 @@ export function useCampaignGm() {
 
     subscription = client.auth.onAuthStateChange((_event, session) => {
       const account = session?.user.id ?? null
+      if (accountId) accountId.value = account
       const current = ++generation
       clearTimeout(timer)
       if (account !== gmUserId.value) gmUserId.value = null

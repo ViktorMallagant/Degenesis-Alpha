@@ -12,7 +12,7 @@ Available in **French, English and German**.
 - Full character creation flow (Culture / Concept / Cult / Clan, attributes, skills, origins, Potentials, Legacies, ranks…)
 - Three editor modes: Strict, Normal, and Expert (no limits, manual Dinars/Drafts entry)
 - Character gallery page with portrait cards, quick share, and delete
-- Regular character sheets are saved locally in your browser. Discord sign-in alone does not sync these sheets or grant GM access.
+- Characters start in your browser’s local gallery. Campaign members can explicitly save a cloud copy; Discord sign-in alone does not upload anything or grant campaign access.
 
 ### Portrait
 - Upload a portrait image (auto-compressed to save storage space)
@@ -101,11 +101,40 @@ account is allowlisted. Database row-level security also prevents players and
 other GMs from accessing the owner's entries directly. Use **Save** on each tab.
 
 The text is stored in Supabase outside the regular sheet and never included in
-PDFs, JSON exports, or share links. The link to it belongs to the local character
-record: renaming preserves the link, but a copy, export/import on another device,
-or browser-data reset does not carry it over. Deleting a local character unlinks
-it without deleting its cloud text; a database administrator can manage these
-retained records. Cross-device character storage is a separate feature.
+PDFs, JSON exports, or share links. When a GM saves a local character to the
+campaign roster, its existing private tabs use the same ID. Open that cloud
+sheet on any device to get the private tabs for your GM account. A local JSON
+export does not carry the private link or text.
+
+### Campaign roster
+
+Once the private GM sheets are working, run the
+[campaign roster migration](supabase/migrations/20261229000000_campaign_roster.sql)
+in the same project's **Supabase SQL Editor**. No changes to Discord OAuth,
+GitHub Pages settings, or frontend keys are needed. Reload the site and use
+**Campaign Roster** in the sidebar.
+
+- Under **Campaign player access**, add the Player ID that a signed-in player
+  sees in their roster. A Discord login alone does not give users access to the
+  campaign. Removing a player revokes NPC access and submissions without
+  deleting their saved sheets.
+- Open a local character, then choose **Save to cloud** for a PC or **Save as
+  GM-only NPC** for an NPC. The local copy stays in the gallery and is no longer
+  linked to changes made to the regular cloud sheet. Open the cloud copy via
+  the roster on subsequent visits. The display/PDF portraits are kept, but the
+  uncropped original stays local. A cloud sheet can be up to 2 MB.
+- A PC starts as a private draft. **Submit for GM review** makes it visible to
+  the GM, who can approve it or request changes. Saving an edited PC as a draft
+  requires a new submission. PCs never appear to other players.
+- NPCs start GM-only. Turn on **Player Facing** to share the **entire regular
+  sheet**, including any text in **Other → Notes** and its portrait, with
+  admitted players. **Dossier**, **GM Notes**, and the Associated Player
+  Character link are separate and remain GM-only. Cult and PC associations can
+  be used to filter the roster. Revoking visibility blocks future access but
+  cannot recall something somebody already viewed or copied.
+- Cloud sheets use explicit saves and check for a newer revision before writing.
+  If another device edits the same sheet, reopen it from the roster before
+  saving again. Public share-link buttons are omitted from cloud sheets.
 
 ## Credits
 

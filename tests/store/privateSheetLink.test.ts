@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPrivateSheetId, movePrivateSheetLink, removePrivateSheetLink } from '@/store/privateSheetLink'
+import { getCloudCopyId, getPrivateSheetId, movePrivateSheetLink, removePrivateSheetLink } from '@/store/privateSheetLink'
 
 beforeEach(() => {
   localStorage.clear()
@@ -7,6 +7,19 @@ beforeEach(() => {
 })
 
 describe('private character sheet links', () => {
+  it('reuses the GM private sheet identity but keeps other browser accounts separate', () => {
+    const gm = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'
+    const player = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
+    const other = 'cccccccc-cccc-4ccc-cccc-cccccccccccc'
+    vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(gm).mockReturnValueOnce(player).mockReturnValueOnce(other)
+    expect(getPrivateSheetId('Ori')).toBe(gm)
+    expect(getCloudCopyId('Ori', 'gm', true)).toBe(gm)
+    expect(getCloudCopyId('Ori', 'player', false)).toBe(player)
+    expect(getCloudCopyId('Ori', 'other-player', false)).toBe(other)
+    movePrivateSheetLink('Ori', 'Ori II')
+    expect(getCloudCopyId('Ori II', 'gm', true)).toBe(gm)
+    expect(getCloudCopyId('Ori II', 'player', false)).toBe(player)
+  })
   it('keeps different characters separate, even if one has a special name', () => {
     const a = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'
     const b = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'

@@ -30,7 +30,7 @@
         </template>
       </v-tooltip>
       <v-divider vertical class="mr-2 ml-1"></v-divider>
-      <v-btn @click="shareCharacter" stacked color="blue-darken-1">
+      <v-btn v-if="!isCloudCharacter" @click="shareCharacter" stacked color="blue-darken-1">
         {{ $t('messages.shareCharacter') }}
         <v-icon :icon="mdiShareVariant" />
       </v-btn>
@@ -38,7 +38,7 @@
         {{ $t('messages.exportCharacter') }}
         <v-icon :icon="mdiExport" />
       </v-btn>
-      <v-btn v-if="characterExists(store.characterName)" stacked>
+      <v-btn v-if="!isCloudCharacter && !isSharedView && characterExists(store.characterName)" stacked>
         {{ $t('messages.deleteCharacter') }}
         <v-icon :icon="mdiDelete" />
         <v-dialog v-model="deletionDialogOpen" activator="parent" width="auto">
@@ -60,8 +60,11 @@
     </template>
   </v-toolbar>
   <!-- Shared view banner -->
+  <v-alert v-if="isSharedView && isCloudCharacter" type="info" variant="tonal" class="mx-4 mt-4">
+    Read-only campaign sheet.
+  </v-alert>
   <v-alert
-    v-if="isSharedView"
+    v-else-if="isSharedView"
     type="info"
     variant="tonal"
     class="mx-4 mt-4"
@@ -86,7 +89,7 @@
     Lien copié dans le presse-papier !
   </v-snackbar>
 
-  <div :style="isSharedView ? 'pointer-events: none; user-select: none' : ''">
+  <div :inert="isCloudCharacter && isSharedView ? true : undefined" :style="isSharedView ? 'pointer-events: none; user-select: none' : ''">
     <v-sheet>
       <v-container class="px-8 pt-8 ma-0" fluid>
         <v-row>
@@ -121,7 +124,7 @@
                                   <v-card-text>
                                     <v-form>
                                       <v-text-field class="my-0" v-model="newName"></v-text-field>
-                                      <v-checkbox class="my-0" v-model="createRenamedCopy" :label="$t('messages.createRenamedCopy')" />
+                                      <v-checkbox v-if="!isCloudCharacter" class="my-0" v-model="createRenamedCopy" :label="$t('messages.createRenamedCopy')" />
                                     </v-form>
                                   </v-card-text>
                                   <v-card-actions>
@@ -668,6 +671,7 @@ const store = useCharacterStore()
 const appStore = useApplicationStore()
 const i18n = useI18n()
 const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
+const isCloudCharacter = inject<Ref<boolean>>('isCloudCharacter', ref(false))
 const musicPlayer = useMusicPlayer()
 
 const pluralSuffix = (count: number): string => {
@@ -900,6 +904,14 @@ const renameDialogOpen = ref(false)
 const renameCharacter = () => {
   const oldName = store.characterName
   const nameCandidate = newName.value.trim()
+  if (isSharedView.value) return
+  if (isCloudCharacter.value) {
+    if (nameCandidate && nameCandidate.length <= 200) {
+      store.setCharacterName(nameCandidate)
+      renameDialogOpen.value = false
+    }
+    return
+  }
   if (nameCandidate.length > 0 && (!characterExists(nameCandidate) || nameCandidate == oldName)) {
     if (nameCandidate !== oldName) {
       if (!createRenamedCopy.value) movePrivateSheetLink(oldName, nameCandidate)

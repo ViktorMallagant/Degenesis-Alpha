@@ -42,6 +42,7 @@ const props = defineProps<{
   kind: 'dossier' | 'gm-notes'
   characterName: string
   ownerId: string
+  cloudCharacterId?: string
 }>()
 
 const fields = props.kind === 'dossier'
@@ -63,7 +64,7 @@ async function load() {
   loadFailed.value = false
   try {
     if (!supabase) throw new Error('Supabase unavailable')
-    characterId = getPrivateSheetId(props.characterName)
+    characterId = props.cloudCharacterId ?? getPrivateSheetId(props.characterName)
     const { data, error } = await supabase.from('character_gm_sheets').select('content')
       .eq('owner_id', props.ownerId).eq('character_id', characterId)
       .eq('sheet_type', props.kind).maybeSingle()

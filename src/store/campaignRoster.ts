@@ -1,0 +1,169 @@
+import { supabase } from '@/auth/supabase'
+import { normalizeOtherDetails } from '@/config/otherDetails'
+import type { Character } from './character'
+
+export type ReviewStatus = 'draft' | 'submitted' | 'approved' | 'changes_requested'
+export const campaignStatusLabels: Record<ReviewStatus, string> = {
+  draft: 'Private draft', submitted: 'Submitted for review', approved: 'Approved', changes_requested: 'Changes requested'
+}
+export type CampaignEntry = {
+  id: string
+  owner_id: string
+  character_name: string
+  cult: string | null
+  is_npc: boolean
+  player_facing: boolean
+  review_status: ReviewStatus
+  revision: number
+  updated_at: string
+}
+
+const columns = 'id,owner_id,character_name,cult,is_npc,player_facing,review_status,revision,updated_at'
+export type CampaignCharacter = CampaignEntry & { sheet: Character }
+export type NpcLink = { npc_id: string; pc_id: string }
+
+function client() {
+  if (!supabase) throw new Error('Cloud storage is not configured')
+  return supabase
+}
+
+export async function playerMembership(accountId: string): Promise<boolean> {
+  const { data, error } = await client().from('campaign_players').select('user_id')
+    .eq('user_id', accountId).maybeSingle()
+  if (error) throw error
+  return data?.user_id === accountId
+}
+
+export async function listCampaignEntries(): Promise<CampaignEntry[]> {
+  const entries: CampaignEntry[] = []
+  const pageSize = 100
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await client().from('campaign_characters').select(columns)
+      .order('id').range(start, start + pageSize - 1)
+    if (error) throw error
+    entries.push(...data)
+    if (data.length < pageSize) return entries
+  }
+}
+
+export async function getCampaignCharacter(id: string): Promise<CampaignCharacter | null> {
+  const { data, error } = await client().from('campaign_characters').select(`${columns},sheet`)
+    .eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? { ...data, sheet: normalizeCloudSheet(data.sheet) } : null
+}
+
+export async function createCampaignCharacter(id: string, ownerId: string, sheet: Character, npc: boolean): Promise<CampaignEntry> {
+  const { data, error } = await client().from('campaign_characters')
+    .insert({ id, owner_id: ownerId, sheet: prepareCloudSheet(sheet), is_npc: npc }).select(columns).single()
+  if (error) throw error
+  return data
+}
+
+export class CampaignConflict extends Error {}
+export class CampaignSheetTooLarge extends Error {}
+
+export async function updateCampaignCharacter(
+  entry: CampaignEntry,
+  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean }
+): Promise<CampaignEntry> {
+  const { data, error } = await client().from('campaign_characters')
+    .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet) } : patch)
+    .eq('id', entry.id).eq('revision', entry.revision).select(columns).maybeSingle()
+  if (error) throw error
+  if (!data) throw new CampaignConflict('The cloud record changed or is no longer available')
+  return data
+}
+
+export async function listNpcLinks(): Promise<NpcLink[]> {
+  const { data, error } = await client().from('campaign_npc_links').select('npc_id,pc_id')
+  if (error) throw error
+  return data
+}
+
+export async function setNpcLink(npcId: string, pcId: string | null): Promise<void> {
+  const db = client().from('campaign_npc_links')
+  const { error } = pcId ? await db.upsert({ npc_id: npcId, pc_id: pcId }) : await db.delete().eq('npc_id', npcId)
+  if (error) throw error
+}
+
+export async function listCampaignPlayers(): Promise<string[]> {
+  const { data, error } = await client().from('campaign_players').select('user_id').order('user_id')
+  if (error) throw error
+  return data.map(row => row.user_id)
+}
+
+export async function setCampaignPlayer(uid: string, admitted: boolean): Promise<void> {
+  const db = client().from('campaign_players')
+  const { error } = admitted ? await db.insert({ user_id: uid }) : await db.delete().eq('user_id', uid)
+  if (error) throw error
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+const strings = (value: unknown) => Array.isArray(value) ? value.filter(v => typeof v === 'string') : []
+const numbers = (value: unknown) => Array.isArray(value) ? value.filter(Number.isFinite) : []
+const fields = <T extends string>(value: unknown, allowed: readonly T[]) =>
+  allowed.includes(value as T) ? value as T : undefined
+const text = (value: unknown) => typeof value === 'string' ? value : ''
+const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined
+const image = (value: unknown) => /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/i.test(text(value))
+  ? text(value) : undefined
+
+function scores(value: unknown): [string, number][] {
+  return Array.isArray(value) ? value.filter((pair): pair is [string, number] =>
+    Array.isArray(pair) && typeof pair[0] === 'string' && Number.isFinite(pair[1])) : []
+}
+
+// Cloud payloads are untrusted. Copy only the supported character fields, never arbitrary
+// properties, private tab text, or image URLs pointing to third-party sites.
+export function normalizeCloudSheet(value: unknown): Character {
+  const v = record(value)
+  if (v.storageVersion !== 'v1' || !text(v.name).trim()) throw new Error('Invalid character sheet')
+  const other = record(v.other)
+  const scars = record(other.scars)
+  const status = record(v.statusSoftSelections)
+  return {
+    storageVersion: 'v1', name: text(v.name), culture: text(v.culture), concept: text(v.concept),
+    cult: text(v.cult), rank: text(v.rank), clan: text(v.clan),
+    attributes: scores(v.attributes), skills: scores(v.skills), origins: scores(v.origins),
+    potentials: scores(v.potentials), legacies: scores(v.legacies),
+    age: text(v.age), gender: text(v.gender), height: text(v.height), weight: text(v.weight), experience: text(v.experience),
+    editorMode: fields(v.editorMode, ['hardLimits', 'softLimits', 'free']) as Character['editorMode'],
+    portrait: image(v.portrait), portraitFiche: image(v.portraitFiche),
+    inventory: Array.isArray(v.inventory) ? v.inventory.map(record).filter(item => typeof item.itemId === 'string')
+      .map(item => ({ itemId: text(item.itemId), purchasedWithResources: item.purchasedWithResources === true,
+        decrementedResources: item.decrementedResources === true, level: finite(item.level),
+        entrepreneurResources: item.entrepreneurResources === true || undefined,
+        fromLegacy: text(item.fromLegacy) || undefined, free: item.free === true || undefined })) : [],
+    resourceMode: fields(v.resourceMode, ['A', 'B', 'C']) as Character['resourceMode'],
+    manualLC: finite(v.manualLC) ?? null,
+    legacyChoices: Object.fromEntries(Object.entries(record(v.legacyChoices)).map(([key, choice]) => [key, {
+      attributes: strings(record(choice).attributes), skills: strings(record(choice).skills)
+    }])),
+    giftedBonuses: Object.fromEntries(Object.entries(record(v.giftedBonuses)).filter(([, n]) => Number.isFinite(n))) as Record<string, number>,
+    sidewinderOldCultName: text(v.sidewinderOldCultName) || null,
+    mentalPowerChoice: fields(v.mentalPowerChoice, ['primal', 'focus'] as const) ?? null,
+    mentalResistanceChoice: fields(v.mentalResistanceChoice, ['faith', 'willpower'] as const) ?? null,
+    imposteurCultName: text(v.imposteurCultName) || null,
+    renegadeCultNames: strings(v.renegadeCultNames),
+    cultRelationships: Object.fromEntries(Object.entries(record(v.cultRelationships)).filter(([, n]) => Number.isFinite(n))),
+    other: normalizeOtherDetails({
+      scars: { groupName: text(scars.groupName), alignment: text(scars.alignment), constellation: text(scars.constellation),
+        scarsValue: text(scars.scarsValue), infamy: finite(scars.infamy) ?? 0 },
+      complications: text(other.complications), notes: strings(other.notes),
+      artifacts: Array.isArray(other.artifacts) ? other.artifacts.map(record).map(a => ({
+        name: text(a.name), activation: text(a.activation), operation: text(a.operation), appraisalValue: text(a.appraisalValue)
+      })) : []
+    }),
+    statusSoftSelections: { ego: numbers(status.ego), sporeInfestations: numbers(status.sporeInfestations),
+      fleshwounds: numbers(status.fleshwounds), trauma: numbers(status.trauma) },
+    statusPermanentSporeInfestations: numbers(v.statusPermanentSporeInfestations)
+  }
+}
+
+function prepareCloudSheet(value: Character): Character {
+  const sheet = normalizeCloudSheet(value)
+  if (new TextEncoder().encode(JSON.stringify(sheet)).length > 2_000_000) throw new CampaignSheetTooLarge()
+  return sheet
+}
