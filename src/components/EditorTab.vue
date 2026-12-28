@@ -637,6 +637,7 @@ import { EditorMode } from '@/config/modes'
 import { useCharacterStore } from '@/store'
 import { useApplicationStore } from '@/store/application'
 import browserStorage from '@/store/browserStorage'
+import { movePrivateSheetLink } from '@/store/privateSheetLink'
 import romanize from '@/util/romanize'
 import {
 mdiChevronDown,
@@ -900,9 +901,10 @@ const renameCharacter = () => {
   const oldName = store.characterName
   const nameCandidate = newName.value.trim()
   if (nameCandidate.length > 0 && (!characterExists(nameCandidate) || nameCandidate == oldName)) {
-    store.setCharacterName(nameCandidate)
-    if (!createRenamedCopy.value) {
-      browserStorage.deleteCharacter(oldName)
+    if (nameCandidate !== oldName) {
+      if (!createRenamedCopy.value) movePrivateSheetLink(oldName, nameCandidate)
+      store.setCharacterName(nameCandidate)
+      if (!createRenamedCopy.value) browserStorage.deleteCharacter(oldName)
     }
     renameDialogOpen.value = false
   }

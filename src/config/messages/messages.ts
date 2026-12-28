@@ -45,6 +45,15 @@ export const messages = {
     deleteCharacter: 'löschen',
     confirmCharacterDeletion: 'Charakter "{name}" permanent löschen?',
     characterSheet: 'Inventar',
+    privateSheet: {
+      dossier: 'Dossier', 'gm-notes': 'Spielleitungsnotizen',
+      physicalDescription: 'Aussehen', personality: 'Persönlichkeit', biography: 'Biografie',
+      notes: 'Spielleitungsnotizen', help: 'Nur für die Spielleitung. Nicht in Freigaben oder Exporten enthalten.',
+      loading: 'Privaten Bogen laden', retry: 'Erneut versuchen',
+      loadFailed: 'Der private Bogen konnte nicht geladen werden.',
+      saveFailed: 'Der private Bogen konnte nicht gespeichert werden. Bitte erneut versuchen.',
+      unsaved: 'Ungespeicherte Änderungen', saved: 'Privat gespeichert',
+    },
     cultRelationships: {
       title: 'Kultbeziehungen',
       help: 'Linksklick: Beziehung verbessern · Rechtsklick: Beziehung verschlechtern',
@@ -295,6 +304,15 @@ export const messages = {
     deleteCharacter: 'Delete',
     confirmCharacterDeletion: 'Permanently delete character "{name}"?',
     characterSheet: 'Inventory',
+    privateSheet: {
+      dossier: 'Dossier', 'gm-notes': 'GM Notes',
+      physicalDescription: 'Physical Description', personality: 'Personality', biography: 'Biography',
+      notes: 'GM Notes', help: 'GM only. Not included in shared links or exports.',
+      loading: 'Loading private sheet', retry: 'Retry',
+      loadFailed: 'The private sheet could not be loaded.',
+      saveFailed: 'The private sheet could not be saved. Please try again.',
+      unsaved: 'Unsaved changes', saved: 'Saved privately',
+    },
     cultRelationships: {
       title: 'Cult Relationships',
       help: 'Left-click to improve a relationship · Right-click to worsen it',
@@ -544,6 +562,15 @@ export const messages = {
     enter: 'Entrer',
     confirmCharacterDeletion: 'Supprimer définitivement le personnage "{name}"?',
     characterSheet: 'inventaire',
+    privateSheet: {
+      dossier: 'Dossier', 'gm-notes': 'Notes du MJ',
+      physicalDescription: 'Description physique', personality: 'Personnalité', biography: 'Biographie',
+      notes: 'Notes du MJ', help: 'Réservé au MJ. Non inclus dans les liens de partage ou les exports.',
+      loading: 'Chargement de la fiche privée', retry: 'Réessayer',
+      loadFailed: 'Impossible de charger la fiche privée.',
+      saveFailed: 'Impossible d’enregistrer la fiche privée. Veuillez réessayer.',
+      unsaved: 'Modifications non enregistrées', saved: 'Enregistré en privé',
+    },
     cultRelationships: {
       title: 'Relations avec les Cultes',
       help: 'Clic gauche : améliorer la relation · Clic droit : détériorer la relation',

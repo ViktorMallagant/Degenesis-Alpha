@@ -194,6 +194,8 @@
         <v-tab value="sheet">{{ $t('messages.characterSheet') }}</v-tab>
         <v-tab value="cult-relationships">{{ $t('messages.cultRelationships.title') }}</v-tab>
         <v-tab value="other">{{ $t('messages.other.title') }}</v-tab>
+        <v-tab v-if="privateSheetOwner" value="dossier">{{ $t('messages.privateSheet.dossier') }}</v-tab>
+        <v-tab v-if="privateSheetOwner" value="gm-notes">{{ $t('messages.privateSheet.gm-notes') }}</v-tab>
       </v-tabs>
       <v-window v-model="tab">
         <v-window-item value="edit">
@@ -210,6 +212,16 @@
         <v-window-item value="other">
           <OtherTab :readonly="isSharedView" />
         </v-window-item>
+        <template v-if="privateSheetOwner">
+          <v-window-item v-for="kind in privateSheetKinds" :key="kind" :value="kind">
+            <PrivateCharacterSheet
+              :key="JSON.stringify([privateSheetOwner, store.characterName])"
+              :kind="kind"
+              :owner-id="privateSheetOwner"
+              :character-name="store.characterName"
+            />
+          </v-window-item>
+        </template>
       </v-window>
     </v-main>
     <div v-else class="bg-grey-darken-4">
@@ -265,6 +277,8 @@ import CharactersTab from '@/components/CharactersTab.vue'
 import DiscordAccount from '@/components/DiscordAccount.vue'
 import CultRelationshipsTab from '@/components/CultRelationshipsTab.vue'
 import OtherTab from '@/components/OtherTab.vue'
+import PrivateCharacterSheet from '@/components/PrivateCharacterSheet.vue'
+import { useCampaignGm } from '@/auth/useCampaignGm'
 import config from '@/config'
 import { useCharacterStore } from '@/store'
 import type { Character } from '@/store/character'
@@ -296,12 +310,16 @@ const appStore = useApplicationStore()
 const isSharedView = ref(false)
 provide('isSharedView', isSharedView)
 const ownCharSnackbar = ref(false)
+const incomingShare = new URLSearchParams(window.location.hash.slice(1))
+const openedFromShare = ref(incomingShare.has('bb') || incomingShare.has('view'))
+const gmUserId = useCampaignGm()
+const privateSheetKinds = ['dossier', 'gm-notes'] as const
+const privateSheetOwner = computed(() =>
+  !isSharedView.value && !openedFromShare.value ? gmUserId.value : null)
 
 onMounted(async () => {
-  const hash = window.location.hash.slice(1)
-  const params = new URLSearchParams(hash)
-  const bbKey = params.get('bb')
-  const viewParam = params.get('view')
+  const bbKey = incomingShare.get('bb')
+  const viewParam = incomingShare.get('view')
 
   try {
     let parsed: Character | null = null
@@ -374,6 +392,9 @@ const appTagLine = computed(() => {
 })
 
 const tab = ref('')
+watch(privateSheetOwner, (owner) => {
+  if (!owner && (tab.value === 'dossier' || tab.value === 'gm-notes')) tab.value = 'edit'
+})
 
 const navGlitch = ref(false)
 setInterval(() => {
@@ -406,6 +427,7 @@ const createNewCharacter = () => {
   if (!characterExists(newName)) {
     setUtilityMode(null)
     isSharedView.value = false
+    openedFromShare.value = false
     store.$reset()
     store.setCharacterName(newName)
     browserStorage.storeCharacter(store.asCharacter)
@@ -452,6 +474,7 @@ const loadCharacterFromGallery = (characterName: string) => {
   const character = browserStorage.loadCharacter(characterName)
   if (character) {
     isSharedView.value = false
+    openedFromShare.value = false
     store.loadCharacter(character)
     setUtilityMode(null)
   }
@@ -483,6 +506,7 @@ const importCharacter = async () => {
       if (parsed && parsed.storageVersion === 'v1') {
         setUtilityMode(null)
         isSharedView.value = false
+        openedFromShare.value = false
         store.loadCharacter(parsed)
         importForm.value?.reset()
         showNavigationDrawer.value = !mobile.value

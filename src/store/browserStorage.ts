@@ -1,5 +1,6 @@
 import { Character } from './character'
 import portraitStorage, { type PortraitData } from './portraitStorage'
+import { removePrivateSheetLink } from './privateSheetLink'
 
 const characterKey = (name: string) => `character-${name}`
 
@@ -118,6 +119,7 @@ const storeCharacter = (character: Character) => {
 
 const deleteCharacter = (name: string) => {
   localStorage.removeItem(characterKey(name))
+  removePrivateSheetLink(name)
   void portraitStorage.deletePortraits(name).catch((error) => {
     console.warn(`Unable to remove IndexedDB portrait data for ${name}.`, error)
   })
