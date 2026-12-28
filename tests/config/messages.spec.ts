@@ -51,3 +51,14 @@ test('inventory uses Lead Bullet for the Flintlock Pistol caliber', () => {
   expect(ITEMS.find(({ id }) => id === 'pistolet-a-silex')?.caliber).toBe('Lead Bullet')
   expect(JSON.stringify(ITEMS)).not.toMatch(/\bballe en plomb\b/i)
 })
+
+test('uses Shutters and Renown throughout English messages and modifier summaries', () => {
+  const english = localizedMessages.en
+  const modifierSummaries = Object.values(modifierTranslations).map(({ en }) => en)
+
+  expect(JSON.stringify([english, modifierSummaries])).not.toMatch(/\b(?:oblivioners?|fame)\b/i)
+  expect(english.ranks.vultureDescription).toContain('Shutters are always on the lookout')
+  expect(english.potentials.austerityDescription).toContain('the Renown background instead of Resources')
+  expect(english.potentials.rebelDescription).toContain('current Renown value')
+  expect(english.legacies.famous).toBe('Famous')
+})
