@@ -65,9 +65,7 @@ export async function loadCampaignPortrait(entry: CampaignEntry): Promise<string
   const { data, error } = await client().from(published ? 'campaign_player_npcs' : 'campaign_characters')
     .select('portrait:sheet->>portrait,alternate:sheet->>portraitFiche').eq('id', entry.id).maybeSingle()
   if (error) throw error
-  const portrait = safePortrait(data?.portrait)
-  const sheetPortrait = safePortrait(data?.alternate)
-  return published ? sheetPortrait ?? portrait : portrait ?? sheetPortrait
+  return safePortrait(data?.portrait) ?? safePortrait(data?.alternate)
 }
 
 export async function listCampaignEntries(gm: boolean): Promise<CampaignEntry[]> {

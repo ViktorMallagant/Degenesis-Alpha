@@ -39,11 +39,11 @@ describe('campaign character data', () => {
   })
 
   it.each([
-    { owner: 'player', npc: false, source: 'campaign_characters', useSheetCrop: false },
-    { owner: 'gm', npc: true, source: 'campaign_characters', useSheetCrop: false },
-    { owner: null, npc: false, source: 'campaign_player_npcs', useSheetCrop: true },
-    { owner: null, npc: true, source: 'campaign_player_npcs', useSheetCrop: true }
-  ])('loads $source portrait (owner $owner, NPC $npc)', async ({ owner, npc, source, useSheetCrop }) => {
+    { owner: 'player', npc: false, source: 'campaign_characters' },
+    { owner: 'gm', npc: true, source: 'campaign_characters' },
+    { owner: null, npc: false, source: 'campaign_player_npcs' },
+    { owner: null, npc: true, source: 'campaign_player_npcs' }
+  ])('prefers the card portrait from $source (owner $owner, NPC $npc)', async ({ owner, npc, source }) => {
     const portrait = 'data:image/png;base64,AAAA'
     const alternate = 'data:image/png;base64,BBBB'
     const row: CampaignEntry = { id: 'character-id', owner_id: owner, character_name: 'Ori', cult: null,
@@ -54,14 +54,17 @@ describe('campaign character data', () => {
       maybeSingle: vi.fn().mockResolvedValue({ data: { portrait, alternate }, error: null }) }
     from.mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
 
-    await expect(loadCampaignPortrait(row)).resolves.toBe(useSheetCrop ? alternate : portrait)
+    await expect(loadCampaignPortrait(row)).resolves.toBe(portrait)
     expect(from.mock.calls).toEqual([[source]])
     expect(request.select).toHaveBeenCalledWith('portrait:sheet->>portrait,alternate:sheet->>portraitFiche')
     expect(request.eq).toHaveBeenCalledWith('id', row.id)
 
+    request.maybeSingle.mockResolvedValue({ data: { portrait: null, alternate }, error: null })
+    await expect(loadCampaignPortrait(row)).resolves.toBe(alternate)
+
     request.maybeSingle.mockResolvedValue({ data: null, error: null })
     await expect(loadCampaignPortrait(row)).resolves.toBeUndefined()
-    expect(from.mock.calls).toEqual([[source], [source]])
+    expect(from.mock.calls).toEqual([[source], [source], [source]])
   })
 
   it('refuses to silently overwrite a newer cloud revision', async () => {
