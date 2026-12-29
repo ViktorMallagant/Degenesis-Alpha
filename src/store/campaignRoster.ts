@@ -13,6 +13,7 @@ export type CampaignEntry = {
   cult: string | null
   is_npc: boolean
   player_facing: boolean
+  pc_player_facing?: boolean
   show_inventory?: boolean
   show_cult_relationships?: boolean
   show_other?: boolean
@@ -22,8 +23,12 @@ export type CampaignEntry = {
 }
 
 const columns = 'id,owner_id,character_name,cult,is_npc,player_facing,review_status,revision,updated_at,show_inventory,show_cult_relationships,show_other'
-export type Dossier = Record<'physicalDescription' | 'personality' | 'biography', string>
-export type CampaignCharacter = CampaignEntry & { sheet: Character; dossier?: Dossier }
+export const dossierFields = ['physicalDescription', 'personality', 'biography'] as const
+export type Dossier = Record<typeof dossierFields[number], string>
+export const normalizeDossier = (value: unknown): Dossier => Object.fromEntries(
+  dossierFields.map(field => [field, text(record(value)[field])])
+) as Dossier
+export type CampaignCharacter = CampaignEntry & { sheet: Character; dossier?: Dossier; rosterDossierSaved?: boolean }
 export const optionalNpcTabs = [
   { key: 'show_inventory', label: 'Inventory' },
   { key: 'show_cult_relationships', label: 'Cult Relationships' },
@@ -46,7 +51,7 @@ async function listEntries(table: 'campaign_characters' | 'campaign_player_npcs'
   const entries: CampaignEntry[] = []
   const pageSize = 100
   for (let start = 0; ; start += pageSize) {
-    const { data, error } = await client().from(table).select(columns)
+    const { data, error } = await client().from(table).select(`${columns},pc_player_facing`)
       .order('id').range(start, start + pageSize - 1)
     if (error) throw error
     entries.push(...data)
@@ -70,22 +75,37 @@ export async function listCampaignEntries(gm: boolean): Promise<CampaignEntry[]>
   return [...entries.values()]
 }
 
-export async function getCampaignCharacter(id: string, publishedNpc = false): Promise<CampaignCharacter | null> {
-  const { data, error } = await client().from(publishedNpc ? 'campaign_player_npcs' : 'campaign_characters').select(`${columns},sheet`)
-    .eq('id', id).maybeSingle()
+export async function getCampaignCharacter(id: string, published = false): Promise<CampaignCharacter | null> {
+  if (!published) {
+    const { data, error } = await client().from('campaign_characters')
+      .select(`${columns},pc_player_facing,sheet,roster_dossier`).eq('id', id).maybeSingle()
+    if (error) throw error
+    if (!data) return null
+    return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: normalizeDossier(data.roster_dossier),
+      rosterDossierSaved: dossierFields.some(field => typeof data.roster_dossier?.[field] === 'string') }
+  }
+  const { data, error } = await client().from('campaign_player_npcs')
+    .select(`${columns},pc_player_facing,sheet`).eq('id', id).maybeSingle()
   if (error) throw error
   if (!data) return null
-  if (!publishedNpc) return { ...data, sheet: normalizeCloudSheet(data.sheet) }
   const dossier = await client().from('campaign_player_dossiers').select('dossier').eq('id', id).maybeSingle()
   if (dossier.error) throw dossier.error
   if (!dossier.data) return null
-  return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: dossier.data.dossier }
+  return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: normalizeDossier(dossier.data.dossier) }
 }
 
-export async function createCampaignCharacter(id: string, ownerId: string, sheet: Character, npc: boolean, submit = false): Promise<CampaignEntry> {
+export async function loadGmDossier(characterId: string, ownerId: string): Promise<Dossier | null> {
+  const { data, error } = await client().from('character_gm_sheets').select('content')
+    .eq('owner_id', ownerId).eq('character_id', characterId).eq('sheet_type', 'dossier').maybeSingle()
+  if (error) throw error
+  return data ? normalizeDossier(data.content) : null
+}
+
+export async function createCampaignCharacter(id: string, ownerId: string, sheet: Character, npc: boolean, submit = false, dossier?: Dossier): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
     .insert({ id, owner_id: ownerId, sheet: prepareCloudSheet(sheet), is_npc: npc,
-      review_status: submit ? 'submitted' : 'draft' }).select(columns).single()
+      review_status: submit ? 'submitted' : 'draft', ...(dossier ? { roster_dossier: normalizeDossier(dossier) } : {}) })
+    .select(`${columns},pc_player_facing`).single()
   if (error) throw error
   return data
 }
@@ -95,14 +115,22 @@ export class CampaignSheetTooLarge extends Error {}
 
 export async function updateCampaignCharacter(
   entry: CampaignEntry,
-  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean; is_npc?: true } & Partial<Record<NpcTab, boolean>>
+  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean; is_npc?: true;
+    pc_player_facing?: boolean; roster_dossier?: Dossier } & Partial<Record<NpcTab, boolean>>
 ): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
     .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet) } : patch)
-    .eq('id', entry.id).eq('revision', entry.revision).select(columns).maybeSingle()
+    .eq('id', entry.id).eq('revision', entry.revision).select(`${columns},pc_player_facing`).maybeSingle()
   if (error) throw error
   if (!data) throw new CampaignConflict('The cloud record changed or is no longer available')
   return data
+}
+
+export async function deleteCampaignCharacter(entry: CampaignEntry): Promise<void> {
+  const { data, error } = await client().from('campaign_characters').delete()
+    .eq('id', entry.id).eq('revision', entry.revision).select('id').maybeSingle()
+  if (error) throw error
+  if (!data) throw new CampaignConflict('The cloud record changed or is no longer available')
 }
 
 export async function listNpcLinks(): Promise<NpcLink[]> {

@@ -8,6 +8,7 @@
 
     <div class="pa-4 pa-md-7">
       <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
+      <v-alert v-if="notice" type="success" variant="tonal" class="mb-4">{{ notice }}</v-alert>
       <v-alert v-if="!ready && loading" type="info" variant="tonal">Loading cloud roster…</v-alert>
       <v-alert v-else-if="!ready && error" type="info" variant="tonal">
         The Cloud Roster may still need to be enabled in Supabase. Your local gallery is unaffected.
@@ -15,7 +16,7 @@
 
       <template v-if="ready">
         <v-alert v-if="!gm" type="info" variant="tonal" class="mb-4">
-          Published NPCs and your own submissions appear here. To submit a character, open it from your local gallery and choose <strong>Submit for GM approval</strong>.
+          Player Facing characters and your own submissions appear here. To submit a character and its Dossier, open it from your local gallery and choose <strong>Submit for GM approval</strong>.
         </v-alert>
         <div class="roster-filters mb-5">
           <v-text-field v-model="search" label="Search by character name" density="compact" variant="outlined" hide-details />
@@ -31,8 +32,8 @@
             <v-card-text class="text-center pa-3">
               <h2 class="roster-name">{{ row.character_name }}</h2>
               <div class="text-body-2 mb-2">{{ cultLabel(row.cult) }}</div>
-              <v-chip size="small" :color="row.player_facing ? 'green' : undefined">
-                {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : `PC · ${campaignStatusLabels[row.review_status]}` }}
+              <v-chip size="small" :color="row.player_facing || row.pc_player_facing ? 'green' : undefined">
+                {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : row.pc_player_facing ? 'Player Facing PC' : `PC · ${campaignStatusLabels[row.review_status]}` }}
               </v-chip>
             </v-card-text>
             <div class="roster-actions pa-3 pt-0">
@@ -41,10 +42,13 @@
               <template v-else-if="gm">
                 <v-btn v-if="row.owner_id === accountId" block variant="tonal" :disabled="working" @click="manageId = row.id">Manage as NPC</v-btn>
                 <template v-if="row.review_status === 'submitted'">
-                  <v-btn block color="green" variant="tonal" :disabled="working" @click="review(row, 'approved')">Approve</v-btn>
+                  <v-btn block color="green" variant="tonal" :disabled="working" @click="approvalTarget = row">Approve</v-btn>
                   <v-btn block color="amber" variant="tonal" :disabled="working" @click="review(row, 'changes_requested')">Request changes</v-btn>
                 </template>
+                <v-btn v-else-if="row.review_status === 'approved'" block variant="tonal" :disabled="working"
+                  @click="setPcVisibility(row, !row.pc_player_facing)">{{ row.pc_player_facing ? 'Hide from other players' : 'Make Player Facing' }}</v-btn>
               </template>
+              <v-btn v-if="gm" block color="error" variant="text" :disabled="working" @click="deletionTarget = row">Delete cloud character</v-btn>
             </div>
           </v-card>
         </div>
@@ -75,6 +79,29 @@
         <v-card-actions><v-spacer /><v-btn variant="text" @click="manageId = null">Done</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
+
+    <v-dialog v-if="gm" :model-value="!!approvalTarget" max-width="500" @update:model-value="closeApproval">
+      <v-card v-if="approvalTarget">
+        <v-card-title class="text-wrap">Approve {{ approvalTarget.character_name }}?</v-card-title>
+        <v-card-text>Share the Main Sheet and Dossier with other signed-in players, or approve the sheet for the owner and GM only. The owner always sees their own Dossier and all regular tabs.</v-card-text>
+        <v-card-actions class="flex-wrap">
+          <v-btn variant="text" @click="closeApproval(false)">Cancel</v-btn>
+          <v-btn variant="tonal" :disabled="working" @click="approve(false)">Approve privately</v-btn>
+          <v-btn variant="tonal" color="green" :disabled="working" @click="approve(true)">Approve and share</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog v-if="gm" :model-value="!!deletionTarget" max-width="500" @update:model-value="closeDeletion">
+      <v-card v-if="deletionTarget">
+        <v-card-title class="text-wrap">Delete {{ deletionTarget.character_name }} from the Cloud Roster?</v-card-title>
+        <v-card-text>This permanently removes the cloud sheet, Dossier, GM Notes, and roster associations. It does not delete browser-local character copies. This cannot be undone.</v-card-text>
+        <v-card-actions>
+          <v-spacer /><v-btn variant="text" @click="closeDeletion(false)">Cancel</v-btn>
+          <v-btn color="error" variant="flat" :disabled="working" @click="deleteSelected">Delete permanently</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </section>
 </template>
 
@@ -83,7 +110,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RosterPortrait from './RosterPortrait.vue'
 import {
-  CampaignConflict, campaignStatusLabels, isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs,
+  CampaignConflict, campaignStatusLabels, deleteCampaignCharacter, isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs,
   setNpcLink, updateCampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
 } from '@/store/campaignRoster'
 
@@ -96,11 +123,14 @@ const ready = ref(false)
 const loading = ref(true)
 const working = ref(false)
 const error = ref('')
+const notice = ref('')
 const search = ref('')
 const cult = ref<string | null>(null)
 const filter = ref('all')
 const associatedPc = ref<string | null>(null)
 const manageId = ref<string | null>(null)
+const approvalTarget = ref<CampaignEntry | null>(null)
+const deletionTarget = ref<CampaignEntry | null>(null)
 const managed = computed(() => entries.value.find(row => row.id === manageId.value))
 function toggleManageDialog(open: boolean) {
   if (!open) manageId.value = null
@@ -175,6 +205,35 @@ const review = (row: CampaignEntry, review_status: ReviewStatus) => action(async
   await updateCampaignCharacter(row, { review_status })
 }, 'Could not update the review status.')
 
+function closeApproval(open: boolean) { if (!open) approvalTarget.value = null }
+function closeDeletion(open: boolean) { if (!open) deletionTarget.value = null }
+
+function approve(share: boolean) {
+  const row = approvalTarget.value
+  if (!row) return
+  closeApproval(false)
+  return action(async () => {
+    await updateCampaignCharacter(row, { review_status: 'approved', pc_player_facing: share })
+  }, 'Could not approve this character.')
+}
+
+function setPcVisibility(row: CampaignEntry, show: boolean) {
+  if (show && !window.confirm(`Share ${row.character_name}’s Main Sheet and Dossier with other people signed in through Discord?`)) return
+  return action(async () => {
+    await updateCampaignCharacter(row, { pc_player_facing: show })
+  }, 'Could not update this PC’s visibility.')
+}
+
+function deleteSelected() {
+  const row = deletionTarget.value
+  if (!row) return
+  closeDeletion(false)
+  return action(async () => {
+    await deleteCampaignCharacter(row)
+    notice.value = `Deleted the cloud record for ${row.character_name}. The deletion cannot be undone.`
+  }, 'Could not delete this cloud character.')
+}
+
 const changeVisibility = (row: CampaignEntry, player_facing: boolean) => {
   const enabled = optionalNpcTabs.filter(tab => row[tab.key]).map(tab => tab.label)
   const tabs = ['Main Sheet', 'Dossier', ...enabled].join(', ')
@@ -207,6 +266,9 @@ watch(() => [props.accountId, props.gm], () => {
   ready.value = false
   entries.value = []
   manageId.value = null
+  approvalTarget.value = null
+  deletionTarget.value = null
+  notice.value = ''
   void refresh()
 }, { immediate: true })
 onUnmounted(() => { generation++ })

@@ -110,16 +110,19 @@ export does not carry the private link or text.
 
 Once the private GM sheets are working, run the [original roster migration](supabase/migrations/20261229000000_campaign_roster.sql)
 if not already applied, then run the [player visibility upgrade](supabase/migrations/20261230000000_campaign_player_visibility.sql)
-and [NPC conversion upgrade](supabase/migrations/20261231000000_cloud_roster_npc_conversion.sql)
+and [NPC conversion upgrade](supabase/migrations/20261231000000_cloud_roster_npc_conversion.sql), then the
+[Dossiers and deletion upgrade](supabase/migrations/20270101000000_roster_dossiers_and_deletion.sql)
 in order in the same project's **Supabase SQL Editor**. No Discord OAuth changes are required.
 
 - Anyone who signs in through Discord can see published NPCs in **Cloud Roster**.
   This does not restrict access to members of a particular Discord server. No Player ID admission step is needed.
-- A player opens a local character and chooses **Submit for GM approval**. The cloud copy is read-only for players, including the submitter. The GM can edit, approve, or request changes. Other players cannot see the submission. Pre-upgrade cloud drafts can still be submitted as saved.
+- A player fills out **Dossier** on their local sheet, then chooses **Submit for GM approval**. The owner sees every roster tab except GM Notes, but cannot edit the cloud copy. On approval the GM can keep the PC private or share its **Main Sheet** and **Dossier** with other signed-in Discord users. The GM can change that choice afterward. Other players never receive the PC’s Inventory, Cult Relationships, Other, or GM Notes.
 - For NPCs, choose **Save as GM-only NPC** from the local character. On its roster card, open **Manage visibility** and turn on **Player Facing**. NPCs don’t go through PC approval. **Main Sheet** and **Dossier** always appear once published. **Inventory**, **Cult Relationships**, and **Other** each have their own switch and start GM-only. **GM Notes** and PC associations never appear to players. Keep any private material out of a published NPC's Dossier and other enabled tabs.
 - If you submitted your own NPC as a PC, choose **Manage as NPC → Convert to GM-only NPC** on its card. This keeps the same sheet and private notes. If any NPC uses this record as its Associated Player Character, clear that link first. The conversion upgrade does not change the visibility of existing NPCs.
 - The upgrade makes previously published NPCs GM-only once, so the GM can review their Dossiers before republishing. Turning off a switch blocks future access but cannot recall what someone already saw or copied.
 - Saving or submitting a cloud copy leaves your local sheet unchanged. The display/PDF portraits are kept, but the uncropped original stays local. A cloud sheet can be up to 2 MB.
+- Local sheet edits and player Dossier drafts save automatically in the browser. Use **Save to cloud** for GM edits to the roster sheet or PC Dossier. NPC Dossiers and GM Notes have their own **Save** buttons.
+- **Delete cloud character** on a GM’s roster card permanently removes that cloud record, its Dossier, GM Notes, and associations after confirmation. Existing browser-local copies are not deleted.
 - Cloud sheets use explicit saves and check for a newer revision before writing.
   If another device edits the same sheet, reopen it from the roster before
   saving again. Public share-link buttons are omitted from cloud sheets.

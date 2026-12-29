@@ -49,6 +49,7 @@ const props = defineProps<{
   cloudCharacterId?: string
   dossierPublic?: boolean
   dossierOnRoster?: boolean
+  dossierFallback?: Record<string, string>
 }>()
 
 const fields = props.kind === 'dossier'
@@ -76,7 +77,7 @@ async function load() {
       .eq('sheet_type', props.kind).maybeSingle()
     if (error) throw error
     content.value = Object.fromEntries(fields.map((field) => {
-      const value = data?.content?.[field]
+      const value = data?.content?.[field] ?? props.dossierFallback?.[field]
       return [field, typeof value === 'string' ? value : '']
     }))
     persisted.value = JSON.stringify(content.value)

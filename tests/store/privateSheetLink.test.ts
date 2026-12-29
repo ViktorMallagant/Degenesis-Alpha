@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCloudCopyId, getPrivateSheetId, movePrivateSheetLink, removePrivateSheetLink } from '@/store/privateSheetLink'
+import { getCloudCopyId, getPrivateSheetId, loadLocalDossier, movePrivateSheetLink, removePrivateSheetLink, storeLocalDossier } from '@/store/privateSheetLink'
 
 beforeEach(() => {
   localStorage.clear()
@@ -7,6 +7,15 @@ beforeEach(() => {
 })
 
 describe('private character sheet links', () => {
+  it('keeps local Dossier drafts linked through a rename without exposing them to another account', () => {
+    const dossier = { physicalDescription: 'Gray coat', personality: 'Quiet', biography: 'Grew up in Justitian' }
+    storeLocalDossier('Ori', 'player', dossier)
+    expect(loadLocalDossier('Ori', 'other-player')).toBeNull()
+    movePrivateSheetLink('Ori', 'Ori II')
+    expect(loadLocalDossier('Ori II', 'player')).toEqual(dossier)
+    removePrivateSheetLink('Ori II')
+    expect(loadLocalDossier('Ori II', 'player')).toBeNull()
+  })
   it('reuses the GM private sheet identity but keeps other browser accounts separate', () => {
     const gm = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'
     const player = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'

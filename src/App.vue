@@ -203,6 +203,7 @@
           <template v-if="canEditCloud">
             <v-btn size="small" variant="tonal" @click="saveCloud(false)" :disabled="!cloudDirty || cloudBusy">Save to cloud</v-btn>
             <span v-if="cloudDirty" class="text-caption" role="status">Unsaved changes</span>
+            <span v-else class="text-caption" role="status">Saved to cloud</span>
           </template>
           <v-btn v-if="canSubmitSavedDraft" size="small" color="primary" @click="saveCloud(true)" :disabled="cloudBusy">
             Submit saved draft for GM approval
@@ -216,50 +217,41 @@
         </template>
       </div>
       <v-tabs v-model="tab" bg-color="grey-darken-3" show-arrows>
-        <v-tab value="edit">{{ publishedNpcView ? 'Main Sheet' : $t('messages.editCharacter') }}</v-tab>
-        <v-tab v-if="!publishedNpcView || cloudEntry?.show_inventory" value="sheet">{{ $t('messages.characterSheet') }}</v-tab>
-        <v-tab v-if="!publishedNpcView || cloudEntry?.show_cult_relationships" value="cult-relationships">{{ $t('messages.cultRelationships.title') }}</v-tab>
-        <v-tab v-if="!publishedNpcView || cloudEntry?.show_other" value="other">{{ $t('messages.other.title') }}</v-tab>
-        <v-tab v-if="canOpenGmDossier || publishedDossier" value="dossier">{{ $t('messages.privateSheet.dossier') }}</v-tab>
+        <v-tab value="edit">{{ publishedView ? 'Main Sheet' : $t('messages.editCharacter') }}</v-tab>
+        <v-tab v-if="!publishedView || cloudEntry?.show_inventory" value="sheet">{{ $t('messages.characterSheet') }}</v-tab>
+        <v-tab v-if="!publishedView || cloudEntry?.show_cult_relationships" value="cult-relationships">{{ $t('messages.cultRelationships.title') }}</v-tab>
+        <v-tab v-if="!publishedView || cloudEntry?.show_other" value="other">{{ $t('messages.other.title') }}</v-tab>
+        <v-tab v-if="canOpenGmDossier || showRosterDossier" value="dossier">{{ $t('messages.privateSheet.dossier') }}</v-tab>
         <v-tab v-if="privateSheetOwner" value="gm-notes">{{ $t('messages.privateSheet.gm-notes') }}</v-tab>
       </v-tabs>
       <v-window v-model="tab">
         <v-window-item value="edit">
           <Editor> </Editor>
         </v-window-item>
-        <v-window-item v-if="!publishedNpcView || cloudEntry?.show_inventory" value="sheet">
+        <v-window-item v-if="!publishedView || cloudEntry?.show_inventory" value="sheet">
           <div class="bg-grey-lighten-3">
             <Sheet :readonly="!!cloudEntry && isSharedView" />
           </div>
         </v-window-item>
-        <v-window-item v-if="!publishedNpcView || cloudEntry?.show_cult_relationships" value="cult-relationships">
+        <v-window-item v-if="!publishedView || cloudEntry?.show_cult_relationships" value="cult-relationships">
           <CultRelationshipsTab :readonly="isSharedView" />
         </v-window-item>
-        <v-window-item v-if="!publishedNpcView || cloudEntry?.show_other" value="other">
+        <v-window-item v-if="!publishedView || cloudEntry?.show_other" value="other">
           <OtherTab :readonly="isSharedView" />
         </v-window-item>
-        <template v-if="privateSheetOwner">
-          <v-window-item v-for="kind in privateSheetKinds" :key="kind" :value="kind">
-            <PrivateCharacterSheet
-              v-if="kind === 'gm-notes' || canOpenGmDossier"
-              :key="JSON.stringify([privateSheetOwner, cloudEntry?.id ?? store.characterName])"
-              :kind="kind"
-              :owner-id="privateSheetOwner"
-              :character-name="store.characterName"
-              :cloud-character-id="cloudEntry?.id"
-              :dossier-public="kind === 'dossier' && cloudEntry?.player_facing === true"
-              :dossier-on-roster="kind === 'dossier' && !!cloudEntry?.is_npc"
-            />
-          </v-window-item>
-        </template>
-        <v-window-item v-else-if="publishedDossier" value="dossier">
-          <section class="pa-4 mx-auto" style="max-width: 920px">
-            <h1 class="text-h5 mb-4">{{ $t('messages.privateSheet.dossier') }}</h1>
-            <div v-for="field in dossierFields" :key="field" class="mb-5">
-              <h2 class="text-subtitle-1 font-weight-bold">{{ $t(`messages.privateSheet.${field}`) }}</h2>
-              <p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ publishedDossier[field] || '—' }}</p>
-            </div>
-          </section>
+        <v-window-item v-if="canOpenGmDossier || showRosterDossier" value="dossier">
+          <PrivateCharacterSheet v-if="canOpenGmDossier && privateSheetOwner"
+            :key="JSON.stringify([privateSheetOwner, cloudEntry?.id ?? store.characterName])"
+            kind="dossier" :owner-id="privateSheetOwner" :character-name="store.characterName"
+            :cloud-character-id="cloudEntry?.id" :dossier-public="cloudEntry?.player_facing"
+            :dossier-on-roster="!!cloudEntry?.is_npc" :dossier-fallback="cloudEntry ? cloudDossier : undefined" />
+          <RosterDossier v-else :model-value="cloudEntry ? cloudDossier : localDossier"
+            :editable="cloudEntry ? canEditCloud && !cloudEntry.is_npc : showLocalDossier"
+            :local="!cloudEntry" @update:model-value="editRosterDossier" />
+        </v-window-item>
+        <v-window-item v-if="privateSheetOwner" value="gm-notes">
+          <PrivateCharacterSheet :key="JSON.stringify([privateSheetOwner, cloudEntry?.id ?? store.characterName])"
+            kind="gm-notes" :owner-id="privateSheetOwner" :character-name="store.characterName" :cloud-character-id="cloudEntry?.id" />
         </v-window-item>
       </v-window>
     </v-main>
@@ -320,11 +312,12 @@ import DiscordAccount from '@/components/DiscordAccount.vue'
 import CultRelationshipsTab from '@/components/CultRelationshipsTab.vue'
 import OtherTab from '@/components/OtherTab.vue'
 import PrivateCharacterSheet from '@/components/PrivateCharacterSheet.vue'
+import RosterDossier from '@/components/RosterDossier.vue'
 import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
-import { getCloudCopyId } from '@/store/privateSheetLink'
+import { getCloudCopyId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
 import { CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, normalizeCloudSheet,
-  updateCampaignCharacter, type CampaignEntry, type Dossier } from '@/store/campaignRoster'
+  loadGmDossier, normalizeDossier, updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type Dossier } from '@/store/campaignRoster'
 import config from '@/config'
 import { useCharacterStore } from '@/store'
 import type { Character } from '@/store/character'
@@ -360,21 +353,24 @@ const ownCharSnackbar = ref(false)
 const incomingShare = new URLSearchParams(window.location.hash.slice(1))
 const openedFromShare = ref(incomingShare.has('bb') || incomingShare.has('view'))
 const accountId = ref<string | null>(null)
+const localDossierOwner = computed(() => accountId.value ?? 'offline')
 const gmUserId = useCampaignGm(accountId)
 const isCampaignGm = computed(() => !!accountId.value && gmUserId.value === accountId.value)
 const cloudEntry = ref<CampaignEntry | null>(null)
-const publishedDossier = ref<Dossier | null>(null)
-const dossierFields = ['physicalDescription', 'personality', 'biography'] as const
-const publishedNpcView = computed(() => !!cloudEntry.value?.is_npc && cloudEntry.value.owner_id === null)
+const cloudDossier = ref<Dossier>(normalizeDossier(null))
+const localDossier = ref<Dossier>(normalizeDossier(null))
+const dossierBaseline = ref('')
+const publishedView = computed(() => !!cloudEntry.value && cloudEntry.value.owner_id === null)
 const cloudBaseline = ref('')
 const cloudBusy = ref(false)
 const cloudMessageVisible = ref(false)
 const cloudMessage = ref('')
 const cloudMessageError = ref(false)
-const canEditCloud = computed(() => !!cloudEntry.value && isCampaignGm.value && !publishedNpcView.value)
+const canEditCloud = computed(() => !!cloudEntry.value && isCampaignGm.value && !publishedView.value)
 const canSubmitSavedDraft = computed(() => !!accountId.value && cloudEntry.value?.owner_id === accountId.value &&
   !cloudEntry.value.is_npc && cloudEntry.value.review_status === 'draft')
-const cloudDirty = computed(() => canEditCloud.value && JSON.stringify(store.asCharacter) !== cloudBaseline.value)
+const cloudDirty = computed(() => canEditCloud.value && (JSON.stringify(store.asCharacter) !== cloudBaseline.value ||
+  (!cloudEntry.value?.is_npc && JSON.stringify(cloudDossier.value) !== dossierBaseline.value)))
 const cloudLabel = computed(() => {
   const row = cloudEntry.value
   if (!row) return ''
@@ -382,11 +378,37 @@ const cloudLabel = computed(() => {
   return `Cloud · ${campaignStatusLabels[row.review_status]}`
 })
 provide('isCloudCharacter', computed(() => !!cloudEntry.value))
-const privateSheetKinds = ['dossier', 'gm-notes'] as const
 const privateSheetOwner = computed(() =>
-  isCampaignGm.value && !openedFromShare.value && !publishedNpcView.value && (cloudEntry.value || !isSharedView.value) ? gmUserId.value : null)
+  isCampaignGm.value && !openedFromShare.value && !publishedView.value && (cloudEntry.value || !isSharedView.value) ? gmUserId.value : null)
 const canOpenGmDossier = computed(() => !!privateSheetOwner.value &&
-  (!cloudEntry.value?.is_npc || cloudEntry.value.owner_id === privateSheetOwner.value))
+  (!cloudEntry.value || (cloudEntry.value.is_npc && cloudEntry.value.owner_id === privateSheetOwner.value)))
+const showLocalDossier = computed(() => !cloudEntry.value && !isSharedView.value && !openedFromShare.value)
+const showRosterDossier = computed(() => !!cloudEntry.value || showLocalDossier.value)
+
+watch([localDossierOwner, () => store.characterName, showLocalDossier], ([owner, name, local]) => {
+  localDossier.value = normalizeDossier(null)
+  if (owner && name && local) {
+    try {
+      const draft = loadLocalDossier(name, owner)
+      localDossier.value = draft ?? loadLocalDossier(name, 'offline') ?? normalizeDossier(null)
+    } catch {
+      notifyCloud('Could not read the local Dossier.', true)
+    }
+  }
+})
+
+function editRosterDossier(dossier: Dossier) {
+  if (cloudEntry.value) {
+    if (canEditCloud.value && !cloudEntry.value.is_npc) cloudDossier.value = dossier
+  } else if (showLocalDossier.value) {
+    try {
+      storeLocalDossier(store.characterName, localDossierOwner.value, dossier)
+      localDossier.value = dossier
+    } catch {
+      notifyCloud('Could not save the Dossier in this browser.', true)
+    }
+  }
+}
 
 function notifyCloud(message: string, error = false) {
   cloudMessage.value = message
@@ -469,7 +491,7 @@ const appTagLine = computed(() => {
 })
 
 const tab = ref('')
-watch([privateSheetOwner, canOpenGmDossier, publishedDossier], ([owner, gmDossier, dossier]) => {
+watch([privateSheetOwner, canOpenGmDossier, showRosterDossier], ([owner, gmDossier, dossier]) => {
   if ((tab.value === 'gm-notes' && !owner) || (tab.value === 'dossier' && !gmDossier && !dossier)) tab.value = 'edit'
 })
 
@@ -537,14 +559,16 @@ function canLeaveCloud() {
 function clearCloud() {
   if (cloudEntry.value) store.$reset()
   cloudEntry.value = null
-  publishedDossier.value = null
+  cloudDossier.value = normalizeDossier(null)
+  dossierBaseline.value = ''
   cloudBaseline.value = ''
 }
 
 function showCloudCharacter(entry: CampaignEntry, sheet: Character, dossier?: Dossier) {
   // Set the cloud identity before touching the store to keep cloud data out of the local gallery.
   cloudEntry.value = entry
-  publishedDossier.value = dossier ?? null
+  cloudDossier.value = normalizeDossier(dossier)
+  dossierBaseline.value = JSON.stringify(cloudDossier.value)
   openedFromShare.value = false
   isSharedView.value = !canEditCloud.value
   try {
@@ -564,15 +588,23 @@ const cloudError = (error: unknown) => error instanceof CampaignConflict
   : error instanceof CampaignSheetTooLarge ? 'The sheet is too large for cloud storage. Try a smaller portrait.'
     : 'Could not complete the cloud operation. Check your campaign access and try again.'
 
+async function rosterDossierFor(entry: CampaignCharacter, user: string): Promise<Dossier | undefined> {
+  if (!entry.is_npc && !entry.rosterDossierSaved && entry.owner_id === user && gmUserId.value === user) {
+    return (await loadGmDossier(entry.id, user)) ?? entry.dossier
+  }
+  return entry.dossier
+}
+
 async function openCloudCharacter(row: CampaignEntry) {
   const user = accountId.value
   if (!user || cloudBusy.value) return
   cloudBusy.value = true
   try {
-    const entry = await getCampaignCharacter(row.id, row.is_npc && !isCampaignGm.value)
+    const entry = await getCampaignCharacter(row.id, row.owner_id === null)
     if (accountId.value !== user || !campaignRosterMode.value) return
     if (!entry) return notifyCloud('This sheet is no longer available to your account.', true)
-    showCloudCharacter(entry, entry.sheet, entry.dossier)
+    const dossier = await rosterDossierFor(entry, user)
+    if (accountId.value === user && campaignRosterMode.value) showCloudCharacter(entry, entry.sheet, dossier)
   } catch (error) {
     if (accountId.value === user) notifyCloud(cloudError(error), true)
   } finally {
@@ -595,24 +627,30 @@ async function copyToCloud(npc: boolean, submit = false) {
           ? 'This character is already in the Cloud Roster as a PC. Use Manage as NPC on its card to convert it without duplicating it.'
           : 'This local character already has a different cloud copy. Open it from the Cloud Roster.', true)
       }
+      const dossier = await rosterDossierFor(existing, user)
+      if (accountId.value !== user) return
       if (submit && existing.review_status !== 'draft') {
-        showCloudCharacter(existing, existing.sheet)
+        showCloudCharacter(existing, existing.sheet, dossier)
         return notifyCloud('This character is already in the roster. Ask the GM to make changes to the submitted sheet.')
       }
       if (submit) {
         if (!window.confirm('Submit the existing cloud draft as saved? Your local copy stays unchanged.')) return
         const submitted = await updateCampaignCharacter(existing, { review_status: 'submitted' })
         if (accountId.value !== user) return
-        showCloudCharacter(submitted, existing.sheet)
+        showCloudCharacter(submitted, existing.sheet, dossier)
         return notifyCloud('Submitted for GM approval.')
       }
       if (!window.confirm('A cloud copy already exists. Open it without replacing it with your local edits?')) return
-      showCloudCharacter(existing, existing.sheet)
+      showCloudCharacter(existing, existing.sheet, dossier)
     } else {
       if (submit && !window.confirm('Submit this character for GM approval? Only a GM can change the roster copy after submission.')) return
-      const created = await createCampaignCharacter(id, user, sheet, npc, submit)
+      const draft = loadLocalDossier(sheet.name, user)
+      const dossier = (isCampaignGm.value ? await loadGmDossier(id, user) : null) ??
+        draft ?? loadLocalDossier(sheet.name, 'offline') ?? normalizeDossier(null)
       if (accountId.value !== user) return
-      showCloudCharacter(created, sheet)
+      const created = await createCampaignCharacter(id, user, sheet, npc, submit, dossier)
+      if (accountId.value !== user) return
+      showCloudCharacter(created, sheet, dossier)
       notifyCloud(submit ? 'Submitted for GM approval. Your local copy is unchanged.' : 'Saved to the campaign roster. Your local copy is unchanged.')
     }
   } catch (error) {
@@ -628,16 +666,19 @@ async function saveCloud(submit: boolean) {
   if (!entry || !user || cloudBusy.value || (submit ? !canSubmitSavedDraft.value : !cloudDirty.value)) return
   cloudBusy.value = true
   const baseline = JSON.stringify(store.asCharacter)
+  const dossierSnapshot = normalizeDossier(cloudDossier.value)
   const sheet = JSON.parse(baseline) as Character
   try {
     if (submit && !window.confirm('Submit for GM approval? Only a GM can edit this sheet after submission.')) return
-    if (entry.is_npc && entry.player_facing && !window.confirm('Save these changes to the published sheet?')) return
+    if ((entry.player_facing || entry.pc_player_facing) && !window.confirm('Save these changes to the published sheet?')) return
+    const data = { sheet, ...(!entry.is_npc ? { roster_dossier: dossierSnapshot } : {}) }
     const updated = await updateCampaignCharacter(entry, submit
-      ? { ...(canEditCloud.value && cloudDirty.value ? { sheet } : {}), review_status: 'submitted' }
-      : { sheet })
+      ? { ...(canEditCloud.value && cloudDirty.value ? data : {}), review_status: 'submitted' }
+      : data)
     if (accountId.value !== user || cloudEntry.value?.id !== entry.id) return
     cloudEntry.value = updated
     cloudBaseline.value = baseline
+    dossierBaseline.value = JSON.stringify(dossierSnapshot)
     notifyCloud(submit ? 'Submitted for GM review.' : 'Saved to the campaign roster.')
   } catch (error) {
     if (accountId.value === user) notifyCloud(cloudError(error), true)
@@ -661,7 +702,7 @@ watch(accountId, (user) => {
 }, { flush: 'sync' })
 
 watch(isCampaignGm, (gm) => {
-  if (!gm && cloudEntry.value && !publishedNpcView.value && (cloudEntry.value.is_npc || cloudEntry.value.owner_id !== accountId.value)) {
+  if (!gm && cloudEntry.value && !publishedView.value && (cloudEntry.value.is_npc || cloudEntry.value.owner_id !== accountId.value)) {
     clearCloud()
     if (accountId.value) setUtilityMode('campaign')
   }
