@@ -1,6 +1,18 @@
 export const messages = {
   de: {
     locale: 'Sprache',
+    formerCult: 'Früherer Kult: {cult}',
+    sharedView: {
+      title: 'Schreibgeschützter Charakterbogen',
+      description: 'Dieser geteilte Charakterbogen kann nicht bearbeitet werden.',
+      campaign: 'Schreibgeschützter Kampagnenbogen.',
+      issues: 'Probleme erkannt',
+      attributePoints: 'Attributspunkte: {spent} von {max} ausgegeben.',
+      attributeMaximum: '{name}: Wert {value} überschreitet das Maximum von {max}.',
+      skillPoints: 'Fertigkeitspunkte: {spent} von {max} ausgegeben.',
+      legacyRequirement: 'Vermächtnis „{name}“ ohne erfüllte Voraussetzungen erworben.',
+      potentialRequirement: 'Potenzial „{name}“ ohne erfüllte Voraussetzungen erworben.'
+    },
     discordAccount: {
       signIn: 'Mit Discord anmelden',
       signOut: 'Abmelden',
@@ -259,6 +271,18 @@ export const messages = {
     }
   },
   en: {
+    formerCult: 'Former Cult: {cult}',
+    sharedView: {
+      title: 'Read-only character sheet',
+      description: 'This shared character sheet cannot be edited.',
+      campaign: 'Read-only campaign sheet.',
+      issues: 'Issues detected',
+      attributePoints: 'Attribute points: {spent} spent, {max} available.',
+      attributeMaximum: '{name}: value {value} exceeds the maximum of {max}.',
+      skillPoints: 'Skill points: {spent} spent, {max} available.',
+      legacyRequirement: '"{name}" legacy acquired without meeting the requirements.',
+      potentialRequirement: '"{name}" potential acquired without meeting the requirements.'
+    },
     locale: 'language',
     discordAccount: {
       signIn: 'Sign in with Discord',
@@ -517,6 +541,18 @@ export const messages = {
     }
   },
   fr: {
+    formerCult: 'Ancien Culte : {cult}',
+    sharedView: {
+      title: 'Fiche en lecture seule',
+      description: 'Cette fiche partagée ne peut pas être modifiée.',
+      campaign: 'Fiche de campagne en lecture seule.',
+      issues: 'Anomalies détectées',
+      attributePoints: 'Points d’attributs : {spent} dépensés pour {max} disponibles.',
+      attributeMaximum: '{name} : la valeur {value} dépasse le maximum de {max}.',
+      skillPoints: 'Points de compétences : {spent} dépensés pour {max} disponibles.',
+      legacyRequirement: 'Héritage « {name} » acquis sans remplir les conditions.',
+      potentialRequirement: 'Potentiel « {name} » acquis sans remplir les conditions.'
+    },
     locale: 'langage',
     discordAccount: {
       signIn: 'Se connecter avec Discord',

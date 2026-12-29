@@ -20,6 +20,7 @@
         </v-tooltip>
         <v-btn-toggle
           :model-value="store.mentalPowerChoice"
+          :disabled="isSharedView"
           @update:model-value="v => v && store.setMentalPowerChoice(v)"
           mandatory
           density="compact"
@@ -59,6 +60,7 @@
         </v-tooltip>
         <v-btn-toggle
           :model-value="store.mentalResistanceChoice"
+          :disabled="isSharedView"
           @update:model-value="v => v && store.setMentalResistanceChoice(v)"
           mandatory
           density="compact"
@@ -91,7 +93,9 @@
 
 <script setup lang="ts">
 import { useCharacterStore } from '@/store'
+import { inject, ref, type Ref } from 'vue'
 const store = useCharacterStore()
+const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 </script>
 
 <style scoped>

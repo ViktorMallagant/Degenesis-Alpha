@@ -32,7 +32,7 @@
     :tooltip="`${Attributes.body.format($t)} + ${Attributes.psyche.format($t)}`"
     :constituents="[Attributes.body, Attributes.psyche]"
   ></StatusMonitor>
-  <div class="status-help text-caption text-center">
+  <div v-if="!isSharedView" class="status-help text-caption text-center">
     In <em>Free Mode</em> scores can be toggled to indicate status changes.
   </div>
 </template>
@@ -47,5 +47,7 @@
 import StatusMonitor from '@/components/StatusMonitor.vue'
 import { Attributes, Skills } from '@/config/properties'
 import { useCharacterStore } from '@/store'
+import { inject, ref, type Ref } from 'vue'
 const store = useCharacterStore()
+const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 </script>

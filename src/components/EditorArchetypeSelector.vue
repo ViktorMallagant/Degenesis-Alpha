@@ -1,14 +1,14 @@
 <template>
-  <v-card class="ma-0 px-4 pt-5" @click="showDialog = true">
+  <v-card class="ma-0 px-4 pt-5" @click="!isSharedView && (showDialog = true)">
     <EditorArchetype
-      role="button"
+      :role="isSharedView ? undefined : 'button'"
       :type="type"
       :typeLabel="typeLabel"
       :archetype="props.value.name"
       :label="label"
       :description="description"
     >
-      <v-dialog class="dialog" v-model="showDialog" width="auto">
+      <v-dialog v-if="!isSharedView" class="dialog" v-model="showDialog" width="auto">
         <v-card>
           <v-card-text>
             <CCCSelector
@@ -36,7 +36,7 @@
 import type { Named } from '@/config/model';
 import EditorArchetype from './EditorArchetype.vue'
 import CCCSelector from './CCCSelector.vue'
-import { ref } from 'vue'
+import { inject, ref, type Ref } from 'vue'
 
 const props = defineProps<{
   type: string,
@@ -54,6 +54,7 @@ const emit = defineEmits<{
 }>()
 
 const showDialog = ref(false)
+const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 </script>
 
 <style scoped>

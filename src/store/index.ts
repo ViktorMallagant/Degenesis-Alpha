@@ -815,12 +815,15 @@ export const useCharacterStore = defineStore('character', {
     }
   },
   actions: {
-    loadCharacter(character: Character) {
+    loadCharacter(character: Character, preserveSavedSelections = false) {
       this.isLoading = true
       this.$reset()
       this.isLoading = true  // $reset() remet isLoading à false, on le remet à true
       this.setCharacterName(character.name)
-      this.editorMode = character.editorMode ?? EditorMode.Default
+      const savedMode = character.editorMode ?? EditorMode.Default
+      // A roster/share snapshot records what was saved, not a sequence of
+      // character-creation purchases. Apply the editor mode after restoring it.
+      this.editorMode = preserveSavedSelections ? EditorMode.Free : savedMode
       character.attributes.forEach(([name, v]) => {
         const attribute = config.attributesByName.get(name)
         attribute && this.attributes.set(attribute, v)
@@ -837,25 +840,35 @@ export const useCharacterStore = defineStore('character', {
       if (cult) { this.setCult(cult) } else { this.cultSelected = false }
       character.origins.forEach(([name, v]) => {
         const origin = config.originsByName.get(name)
-        origin && this.setOrigin(origin, v)
+        if (origin) {
+          if (preserveSavedSelections) this.origins.set(origin, v)
+          else this.setOrigin(origin, v)
+        }
       })
       const clan = character.clan && config.clansByName.get(character.clan)
       clan && this.setClan(clan)
       character.potentials &&
         character.potentials.forEach(([name, v]) => {
           const potential = PotentialsByName.get(name)
-          potential && this.setPotential(potential, v)
+          if (potential) {
+            if (preserveSavedSelections) this.potentials.set(potential, v)
+            else this.setPotential(potential, v)
+          }
         })
       character.legacies &&
         character.legacies.forEach(([name, v]) => {
           const legacy = AllLegacies.find(l => l.name === name)
-          legacy && this.setLegacy(legacy, v)
+          if (legacy) {
+            if (preserveSavedSelections) this.legacies.set(legacy, v)
+            else this.setLegacy(legacy, v)
+          }
         })
       this.age = character.age || ''
       if (character.rank) {
         const rank = rankByName(character.rank || '')
         if (rank) {
-          this.setRank(rank)
+          if (preserveSavedSelections) this.rank = rank
+          else this.setRank(rank)
         }
       } else {
         this.setRank(minimumRank(this.cult, this.clan))
@@ -883,6 +896,7 @@ export const useCharacterStore = defineStore('character', {
       this.statusSoftSelections = normalizeStatusSoftSelections(character.statusSoftSelections)
       this.statusSoftSelections.sporeInfestations = this.statusSoftSelections.sporeInfestations
         .filter(point => !this.statusPermanentSporeInfestations.includes(point))
+      if (preserveSavedSelections) this.editorMode = savedMode
       this.isLoading = false
     },
     toggleStatusSoftSelection(track: StatusTrackKey, point: number, maximum: number) {

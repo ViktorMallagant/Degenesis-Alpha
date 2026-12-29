@@ -12,7 +12,7 @@
         :interactive="false"
         :soft-selected="store.statusSoftSelections[statusKey]"
         :permanent-selected="statusKey === 'sporeInfestations' ? store.statusPermanentSporeInfestations : []"
-        :soft-interactive="store.editorMode === EditorMode.Free"
+        :soft-interactive="!isSharedView && store.editorMode === EditorMode.Free"
         @soft-change="store.toggleStatusSoftSelection(statusKey, $event, value)"
       />
     </div>
@@ -39,7 +39,9 @@ import { EditorMode } from '@/config/modes'
 import type { Attribute, Skill } from '@/config/properties'
 import type { StatusTrackKey } from '@/config/statusSoftSelections'
 import { useCharacterStore } from '@/store';
+import { inject, ref, type Ref } from 'vue'
 const store = useCharacterStore()
+const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 export interface Props {
   label: string
   value: number

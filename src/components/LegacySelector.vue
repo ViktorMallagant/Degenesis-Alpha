@@ -29,9 +29,9 @@
           :value="value"
           :max="1"
           :count="1"
-          :active="store.editorMode === EditorMode.HardLimits ? store.eligibleLegacies.has(legacy) : true"
-          :ineligible="store.editorMode === EditorMode.SoftLimits && !store.eligibleLegacies.has(legacy)"
-          :missingInfo="store.editorMode !== EditorMode.Free && !store.eligibleLegacies.has(legacy) ? missingConditionsHtml(legacy) : ''"
+          :active="isPublishedSheet || store.editorMode !== EditorMode.HardLimits || store.eligibleLegacies.has(legacy)"
+          :ineligible="!isPublishedSheet && store.editorMode === EditorMode.SoftLimits && !store.eligibleLegacies.has(legacy)"
+          :missingInfo="!isPublishedSheet && store.editorMode !== EditorMode.Free && !store.eligibleLegacies.has(legacy) ? missingConditionsHtml(legacy) : ''"
           :min="config.pointLimits.potentials.min"
           @change="(v) => handleLegacyChange(legacy, v)"
           :display-max="store.editorMode != EditorMode.Free"
@@ -244,7 +244,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, shallowRef } from 'vue'
+import { ref, computed, shallowRef, inject, type Ref } from 'vue'
 const searchLegacy = ref('')
 import ValueSelector from '@/components/ValueSelector.vue'
 import config from '@/config'
@@ -259,6 +259,7 @@ import { SCOPE_SKILLS } from '@/config/legacies/effects'
 import { Cults } from '@/config/cults/cults'
 import { ITEMS } from '@/config/items'
 const store = useCharacterStore()
+const isPublishedSheet = inject<Ref<boolean>>('isPublishedSheet', ref(false))
 const i18n = useI18n()
 
 import { Legacy } from '@/config/legacies/legacy'

@@ -194,7 +194,7 @@
     </v-main>
     <v-main
       v-else-if="store.characterName.length > 0"
-      :class="[tab == 'sheet' ? 'bg-grey-lighten-3' : '', isSharedView ? 'shared-view-mode' : '']"
+      :class="[tab == 'sheet' ? 'bg-grey-lighten-3' : '']"
     >
       <div v-if="accountId && !openedFromShare && (!isSharedView || cloudEntry)" class="px-4 py-2 bg-grey-darken-4 d-flex flex-wrap align-center" style="gap: 8px">
         <template v-if="cloudEntry">
@@ -230,7 +230,7 @@
         </v-window-item>
         <v-window-item v-if="!publishedView || cloudEntry?.show_inventory" value="sheet">
           <div class="bg-grey-lighten-3">
-            <Sheet :readonly="!!cloudEntry && isSharedView" />
+            <Sheet :readonly="isSharedView" />
           </div>
         </v-window-item>
         <v-window-item v-if="!publishedView || cloudEntry?.show_cult_relationships" value="cult-relationships">
@@ -361,6 +361,7 @@ const cloudDossier = ref<Dossier>(normalizeDossier(null))
 const localDossier = ref<Dossier>(normalizeDossier(null))
 const dossierBaseline = ref('')
 const publishedView = computed(() => !!cloudEntry.value && cloudEntry.value.owner_id === null)
+provide('isPublishedSheet', publishedView)
 const cloudBaseline = ref('')
 const cloudBusy = ref(false)
 const cloudMessageVisible = ref(false)
@@ -442,7 +443,7 @@ onMounted(async () => {
       } else {
         // Marquer AVANT le chargement pour que le watch ne stocke pas ce personnage partagé
         isSharedView.value = true
-        store.loadCharacter(parsed)
+        store.loadCharacter(parsed, true)
       }
       tab.value = 'edit'
     }
@@ -572,7 +573,7 @@ function showCloudCharacter(entry: CampaignEntry, sheet: Character, dossier?: Do
   openedFromShare.value = false
   isSharedView.value = !canEditCloud.value
   try {
-    store.loadCharacter(sheet)
+    store.loadCharacter(sheet, true)
     cloudBaseline.value = JSON.stringify(store.asCharacter)
   } catch (error) {
     clearCloud()
@@ -812,16 +813,6 @@ if (storedDisplayTranslatedLabels) {
   store.displayTranslatedLabels = storedDisplayTranslatedLabels
 }
 </script>
-<style>
-/* Block all editing in shared view — global so it reaches child components */
-.shared-view-mode .box,
-.shared-view-mode .v-field,
-.shared-view-mode .v-selection-control,
-.shared-view-mode .v-slider {
-  pointer-events: none !important;
-}
-</style>
-
 <style scoped>
 
 #app {

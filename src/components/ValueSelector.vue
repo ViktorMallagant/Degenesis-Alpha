@@ -27,6 +27,7 @@
         :max="props.max"
         :displayMax="props.displayMax"
         :value="props.value"
+        :interactive="!isSharedView"
         :ineligible="props.ineligible"
         :bonus="props.bonus"
         :lockedLast="props.lockedLast"
@@ -40,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Boxes from '@/components/ValueBoxes.vue'
 import HoverTooltip from '@/components/HoverTooltip.vue'
@@ -90,6 +91,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 
 const fullDescription = computed(() => {
   const base = t(`${props.type}.${props.name}Description`)

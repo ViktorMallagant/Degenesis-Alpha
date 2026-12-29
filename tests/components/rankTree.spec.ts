@@ -130,3 +130,19 @@ test('an outside-hierarchy Spitalian rank tracks its Background requirement', as
   expect(checklist()).toEqual([])
   expect(badge.classList.contains('eligible')).toBe(true)
 })
+
+test('a read-only rank tree shows the tooltip but does not select a rank', () => {
+  const store = useCharacterStore()
+  store.setCult(config.cults.Spitalians)
+  store.setEditorMode(EditorMode.Free)
+  store.setOrigin(Origins.renown, 4)
+  document.querySelector('.rank-tree-mount')?.setAttribute('data-readonly', 'true')
+  installTree(store)
+
+  const badge = openRank('elder')
+  expect(document.querySelector('.rank-tip.show')).not.toBeNull()
+  expect(badge.classList.contains('eligible')).toBe(true)
+  const savedRank = store.rank
+  badge.click()
+  expect(store.rank).toBe(savedRank)
+})

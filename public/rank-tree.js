@@ -80,13 +80,14 @@
 
     function updateBadges(mount) {
       var selected = store.rank?.name;
-      var eligible = new Set(Array.from(store.eligibleRanks, function (r) { return r.name; }));
+      var published = mount.dataset.published === "true";
+      var eligible = published ? new Set() : new Set(Array.from(store.eligibleRanks, function (r) { return r.name; }));
       mount.querySelectorAll(".rank-badge").forEach(function (badge) {
         var isSelected = badge.dataset.rank === selected;
         var isEligible = eligible.has(badge.dataset.rank);
         badge.classList.toggle("selected", isSelected);
         badge.classList.toggle("eligible", !isSelected && isEligible);
-        badge.classList.toggle("disabled", !isSelected && !isEligible);
+        badge.classList.toggle("disabled", !published && !isSelected && !isEligible);
       });
     }
 
@@ -589,6 +590,7 @@
 
       // Click
       div.addEventListener("click", function () {
+        if (div.closest('.rank-tree-mount[data-readonly="true"]')) return;
         if (store.eligibleRanks.has(rank)) store.setRank(rank);
       });
 
@@ -653,7 +655,7 @@
       var descKey = "ranks." + rank.name + "Description";
       var desc = t(descKey);
       if (desc === descKey) desc = "";
-      var missing = store.missingRankPrerequisites(rank, t);
+      var missing = anchor.closest('.rank-tree-mount[data-published="true"]') ? [] : store.missingRankPrerequisites(rank, t);
       var label = t("messages.missingConditions");
       var contentKey = JSON.stringify([desc, label, missing]);
       if (activeTip.contentKey !== contentKey) {

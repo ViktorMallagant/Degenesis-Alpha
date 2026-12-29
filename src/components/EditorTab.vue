@@ -61,15 +61,15 @@
   </v-toolbar>
   <!-- Shared view banner -->
   <v-alert v-if="isSharedView && isCloudCharacter" type="info" variant="tonal" class="mx-4 mt-4">
-    Read-only campaign sheet.
+    {{ $t('messages.sharedView.campaign') }}
   </v-alert>
   <v-alert
     v-else-if="isSharedView"
     type="info"
     variant="tonal"
     class="mx-4 mt-4"
-    title="Fiche en lecture seule"
-    text="Cette fiche est partagée en mode lecture seule. Les modifications sont désactivées."
+    :title="$t('messages.sharedView.title')"
+    :text="$t('messages.sharedView.description')"
     closable
   ></v-alert>
   <v-alert
@@ -77,7 +77,7 @@
     type="warning"
     variant="tonal"
     class="mx-4 mt-2"
-    title="Anomalies détectées"
+    :title="$t('messages.sharedView.issues')"
   >
     <ul class="mt-1" style="padding-left:16px">
       <li v-for="v in sharedViewViolations" :key="v">{{ v }}</li>
@@ -86,10 +86,10 @@
 
   <!-- Snackbar: URL copiée -->
   <v-snackbar v-model="shareCopied" timeout="3000" color="green-darken-2">
-    Lien copié dans le presse-papier !
+    {{ $t('messages.shareCopied') }}
   </v-snackbar>
 
-  <div :inert="isCloudCharacter && isSharedView ? true : undefined" :style="isSharedView ? 'pointer-events: none; user-select: none' : ''">
+  <div>
     <v-sheet>
       <v-container class="px-8 pt-8 ma-0" fluid>
         <v-row>
@@ -106,13 +106,14 @@
                             <v-col id="name" class="d-flex align-center">
                               <span>{{ store.characterName }}</span
                               ><v-icon
+                                v-if="!isSharedView"
                                 role="button"
                                 :icon="mdiPencil"
                                 size="x-small"
                                 class="text-grey-darken-1 ml-1 name-edit-button"
                                 @click="newName = store.characterName; createRenamedCopy = false"
                               ></v-icon>
-                              <v-dialog v-model="renameDialogOpen" activator="#name" width="auto">
+                              <v-dialog v-if="!isSharedView" v-model="renameDialogOpen" activator="#name" width="auto">
                                 <v-card>
                                   <v-card-text>
                                     {{
@@ -143,6 +144,7 @@
                             <v-col cols="6" sm="2">
                               <v-text-field
                                 :model-value="store.age"
+                                :readonly="isSharedView"
                                 @update:model-value="store.setAge"
                                 :label="$t('messages.age')"
                                 variant="underlined"
@@ -151,6 +153,7 @@
                             <v-col cols="6" sm="2">
                               <v-text-field
                                 v-model="store.gender"
+                                :readonly="isSharedView"
                                 :label="$t('messages.gender')"
                                 variant="underlined"
                               ></v-text-field>
@@ -158,6 +161,7 @@
                             <v-col cols="6" sm="2">
                               <v-text-field
                                 v-model="store.height"
+                                :readonly="isSharedView"
                                 :label="$t('messages.height')"
                                 variant="underlined"
                               ></v-text-field>
@@ -165,6 +169,7 @@
                             <v-col cols="6" sm="2">
                               <v-text-field
                                 v-model="store.weight"
+                                :readonly="isSharedView"
                                 :label="$t('messages.weight')"
                                 variant="underlined"
                               ></v-text-field>
@@ -172,6 +177,7 @@
                             <v-col cols="6" sm="2">
                               <v-text-field
                                 v-model="store.experience"
+                                :readonly="isSharedView"
                                 :label="$t('messages.experience')"
                                 variant="underlined"
                               ></v-text-field>
@@ -187,6 +193,7 @@
                                     v-if="store.editorMode === 'free'"
                                     v-bind="props"
                                     :model-value="store.remainingLC"
+                                    :readonly="isSharedView"
                                     :label="$t('messages.dinars')"
                                     variant="underlined"
                                     type="number"
@@ -224,14 +231,14 @@
                             ></EditorArchetypeSelector>
                           </template>
                           <template v-else>
-                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="showCultureDialog = true">
+                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="!isSharedView && (showCultureDialog = true)">
                               <div class="ccc-placeholder-inner">
                                 <span class="ccc-placeholder-type">{{ $t('messages.culture') }}</span>
                                 <v-icon size="32" color="grey-darken-1" :icon="mdiHelpCircleOutline"></v-icon>
                                 <span class="ccc-placeholder-btn">{{ $t('messages.chooseCulture') }}</span>
                               </div>
                             </v-card>
-                            <v-dialog v-model="showCultureDialog" width="auto">
+                            <v-dialog v-if="!isSharedView" v-model="showCultureDialog" width="auto">
                               <v-card>
                                 <v-card-text>
                                   <CCCSelector
@@ -263,14 +270,14 @@
                             ></EditorArchetypeSelector>
                           </template>
                           <template v-else>
-                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="showConceptDialog = true">
+                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="!isSharedView && (showConceptDialog = true)">
                               <div class="ccc-placeholder-inner">
                                 <span class="ccc-placeholder-type">{{ $t('messages.concept') }}</span>
                                 <v-icon size="32" color="grey-darken-1" :icon="mdiHelpCircleOutline"></v-icon>
                                 <span class="ccc-placeholder-btn">{{ $t('messages.chooseConcept') }}</span>
                               </div>
                             </v-card>
-                            <v-dialog v-model="showConceptDialog" width="auto">
+                            <v-dialog v-if="!isSharedView" v-model="showConceptDialog" width="auto">
                               <v-card>
                                 <v-card-text>
                                   <CCCSelector
@@ -302,14 +309,14 @@
                             ></EditorArchetypeSelector>
                           </template>
                           <template v-else>
-                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="showCultDialog = true">
+                            <v-card class="ma-0 px-4 pt-5 ccc-placeholder" @click="!isSharedView && (showCultDialog = true)">
                               <div class="ccc-placeholder-inner">
                                 <span class="ccc-placeholder-type">{{ $t('messages.cult') }}</span>
                                 <v-icon size="32" color="grey-darken-1" :icon="mdiHelpCircleOutline"></v-icon>
                                 <span class="ccc-placeholder-btn">{{ $t('messages.chooseCult') }}</span>
                               </div>
                             </v-card>
-                            <v-dialog v-model="showCultDialog" width="auto">
+                            <v-dialog v-if="!isSharedView" v-model="showCultDialog" width="auto">
                               <v-card>
                                 <v-card-text>
                                   <CCCSelector
@@ -326,7 +333,7 @@
                             </v-dialog>
                           </template>
                           <div v-if="store.sidewinderOldCult" class="text-caption inv-muted mt-1" style="font-size:11px;color:#aaa">
-                            Ancien Culte : {{ $t(`culturesConceptsCults.${store.sidewinderOldCult.name}`) }}
+                            {{ $t('messages.formerCult', { cult: $t(`culturesConceptsCults.${store.sidewinderOldCult.name}`) }) }}
                           </div>
                         </v-col>
                         <v-col v-if="store.clan" cols="12" sm="3">
@@ -361,6 +368,7 @@
                           Portrait
                         </div>
                         <input
+                          v-if="!isSharedView"
                           ref="portraitInput"
                           type="file"
                           accept="image/*"
@@ -369,7 +377,7 @@
                         />
                       </div>
                       <div style="display: flex; justify-content: center; gap: 8px; pointer-events: auto">
-                        <v-btn v-if="!store.portrait" size="small" @click="triggerPortraitUpload">Choose</v-btn>
+                        <v-btn v-if="!store.portrait && !isSharedView" size="small" @click="triggerPortraitUpload">Choose</v-btn>
                         <v-btn v-if="store.portrait && !isSharedView" size="small" @click="openCropExisting">
                           <v-icon size="14" class="mr-1" :icon="mdiCrop"></v-icon>{{ $t('messages.editPortrait') }}
                         </v-btn>
@@ -377,6 +385,7 @@
                         <v-btn v-if="store.portrait && !isSharedView" size="small" @click="store.portrait = ''; store.portraitOriginal = ''; store.portraitFiche = ''">{{ $t('messages.deletePortrait') }}</v-btn>
                       </div>
                       <ImageCropperDialog
+                        v-if="!isSharedView"
                         v-model="showCropDialog"
                         :src="cropSrc"
                         @crop="onCropConfirm"
@@ -437,7 +446,7 @@
                   </v-row>
                 </v-container>
               </v-card-text>
-              <v-card-actions>
+              <v-card-actions v-if="!isSharedView">
                 <v-btn
                   variant="text"
                   :prepend-icon="showBuildOptions ? mdiChevronUp : mdiChevronDown"
@@ -447,7 +456,7 @@
                 >
               </v-card-actions>
               <v-expand-transition>
-                <div v-show="showBuildOptions">
+                <div v-if="!isSharedView" v-show="showBuildOptions">
                   <v-divider></v-divider>
 
                   <v-card-text class="bg-surface-variant">
@@ -609,7 +618,7 @@
 
   <!-- Bouton fixe Doué -->
   <v-btn
-    v-if="store.hasGifted && store.giftedRemaining > 0"
+    v-if="!isSharedView && store.hasGifted && store.giftedRemaining > 0"
     class="gifted-cancel-btn"
     color="red-darken-2"
     variant="flat"
@@ -672,6 +681,7 @@ const appStore = useApplicationStore()
 const i18n = useI18n()
 const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 const isCloudCharacter = inject<Ref<boolean>>('isCloudCharacter', ref(false))
+const isPublishedSheet = inject<Ref<boolean>>('isPublishedSheet', ref(false))
 const musicPlayer = useMusicPlayer()
 
 const pluralSuffix = (count: number): string => {
@@ -710,7 +720,8 @@ const shareCharacter = async () => {
 }
 
 const sharedViewViolations = computed((): string[] => {
-  if (!isSharedView.value) return []
+  // Player-facing projections are for reference, not for auditing a build.
+  if (!isSharedView.value || isPublishedSheet.value) return []
   if (store.editorMode === EditorMode.Free) return []
   const t = i18n.t.bind(i18n)
   const violations: string[] = []
@@ -719,7 +730,7 @@ const sharedViewViolations = computed((): string[] => {
   const attrSpent = store.spentPoints.attributes + store.legacyChoiceAttributeTotalBonus
   const attrMax = availablePoints.attributes + store.legacyXPAttributeBonus + store.legacyChoiceAttributeTotalBonus + store.legacyOffspringAttributePenalty
   if (attrSpent > attrMax) {
-    violations.push(`Points d'attributs : ${attrSpent} dépensés pour ${attrMax} disponibles`)
+    violations.push(t('messages.sharedView.attributePoints', { spent: attrSpent, max: attrMax }))
   }
 
   // Each attribute individually
@@ -727,7 +738,7 @@ const sharedViewViolations = computed((): string[] => {
     const val = store.attributeValue(attr)
     const max = store.attributeMax(attr)
     if (val > max) {
-      violations.push(`${t(`attributes.${attr.name}`)} : valeur ${val} dépasse le max ${max}`)
+      violations.push(t('messages.sharedView.attributeMaximum', { name: t(`attributes.${attr.name}`), value: val, max }))
     }
   }
 
@@ -735,20 +746,20 @@ const sharedViewViolations = computed((): string[] => {
   const skillSpent = store.spentPoints.skills
   const skillMax = availablePoints.skills + store.legacyXPSkillBonus
   if (skillSpent > skillMax) {
-    violations.push(`Points de compétences : ${skillSpent} dépensés pour ${skillMax} disponibles`)
+    violations.push(t('messages.sharedView.skillPoints', { spent: skillSpent, max: skillMax }))
   }
 
   // Legacies taken without eligibility
   store.legacies.forEach((v, legacy) => {
     if (v > 0 && !store.eligibleLegacies.has(legacy)) {
-      violations.push(`Héritage « ${legacy.name} » pris sans remplir les conditions`)
+      violations.push(t('messages.sharedView.legacyRequirement', { name: t(`legacies.${legacy.name}`) }))
     }
   })
 
   // Potentials taken without eligibility
   store.potentials.forEach((v, potential) => {
     if (v > 0 && !store.eligiblePotentials.has(potential)) {
-      violations.push(`Potentiel « ${t(`potentials.${potential.name}`)} » pris sans remplir les conditions`)
+      violations.push(t('messages.sharedView.potentialRequirement', { name: t(`potentials.${potential.name}`) }))
     }
   })
 
@@ -759,7 +770,7 @@ const portraitInput = ref<HTMLInputElement | null>(null)
 const showCropDialog = ref(false)
 const cropSrc = ref('')
 
-const triggerPortraitUpload = () => portraitInput.value?.click()
+const triggerPortraitUpload = () => { if (!isSharedView.value) portraitInput.value?.click() }
 
 const downloadPortrait = () => {
   const a = document.createElement('a')

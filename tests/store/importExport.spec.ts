@@ -9,6 +9,7 @@ import { Asceticism } from '../../src/config/potentials/common'
 import { Character } from '../../src/store/character'
 import { Recruit } from '../../src/config/cults/spitalians/ranks'
 import { Scout } from '../../src/config/cults/clanners/clans/hunterGatherers'
+import { FamilyBond, Lurker, Patron } from '../../src/config/legacies/legacies'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -96,6 +97,26 @@ test('Exporting and importing does not change a character', () => {
 
   // Then the initial character and the re-exported character are the same
   expect(character).toEqual(importedCharacter)
+})
+
+test('a published snapshot preserves saved selections without reapplying creation gates', () => {
+  const store = useCharacterStore()
+  const snapshot = {
+    ...store.asCharacter,
+    name: 'Published Chronicler',
+    cult: config.cults.Chroniclers.name,
+    rank: 'mediator',
+    editorMode: EditorMode.HardLimits,
+    origins: [['network', 0], ['allies', 0]] as [string, number][],
+    legacies: [[Lurker.name, 1], [FamilyBond.name, 1], [Patron.name, 1]] as [string, number][],
+    potentials: [[Asceticism.name, 2]] as [string, number][]
+  }
+  store.loadCharacter(snapshot, true)
+  expect(store.editorMode).toBe(EditorMode.HardLimits)
+  expect(store.rank.name).toBe('mediator')
+  expect(store.asCharacter.legacies).toEqual(snapshot.legacies)
+  expect(store.asCharacter.potentials).toEqual(snapshot.potentials)
+  expect(store.eligibleLegacies.has(Lurker)).toBe(false)
 })
 
 test('Character without optional attributes can be deserialized', () => {
