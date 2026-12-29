@@ -1,6 +1,6 @@
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import PrivateCharacterSheet from '@/components/PrivateCharacterSheet.vue'
 import RosterDossier from '@/components/RosterDossier.vue'
 import SheetTextEditor from '@/components/SheetTextEditor.vue'
@@ -16,6 +16,25 @@ const database = vi.hoisted(() => {
   return { rows, upsert, from: vi.fn() }
 })
 vi.mock('@/auth/supabase', () => ({ supabase: { from: database.from } }))
+
+beforeEach(() => {
+  database.rows.clear()
+  database.upsert.mockClear()
+  database.from.mockClear()
+  database.from.mockImplementation(() => {
+    let type = ''
+    const query = {
+      select: () => query,
+      eq: (key: string, value: string) => {
+        if (key === 'sheet_type') type = value
+        return query
+      },
+      maybeSingle: async () => ({ data: { content: database.rows.get(type) }, error: null }),
+      upsert: database.upsert
+    }
+    return query
+  })
+})
 
 const components = {
   VBtn: { template: '<button><slot /></button>' },
@@ -69,34 +88,68 @@ test('read-only Dossiers render headings, emphasis and both list types using fix
   expect(wrapper.find('img').exists()).toBe(false)
   expect(wrapper.find('script').exists()).toBe(false)
   expect(wrapper.find('textarea').exists()).toBe(false)
+  expect(wrapper.find('button').exists()).toBe(false)
   expect(wrapper.text()).toContain('<img src=x> <script>hidden</script>')
   expect(wrapper.findAll('.sheet-text-preview')[0].element.textContent).toBe('**literal**\n\nSecond line.')
   wrapper.unmount()
 })
 
+test('the GM roster Dossier toggles all fields between reading and editing', async () => {
+  const modelValue = { physicalDescription: 'Tall', personality: '', biography: encodeSheetText('**Scout**', true) }
+  const wrapper = mount(RosterDossier, {
+    props: { modelValue, local: false, editable: true, gmView: true }, global
+  })
+  expect(wrapper.get('strong').text()).toBe('Scout')
+  expect(wrapper.find('textarea').exists()).toBe(false)
+
+  await findButton(wrapper, 'edit').trigger('click')
+  const fields = wrapper.findAll('textarea')
+  expect(fields).toHaveLength(3)
+  expect(wrapper.findAll('button').some(button => button.text() === 'preview')).toBe(false)
+  await fields[2].setValue('**Guide**')
+  const updated = { ...modelValue, biography: encodeSheetText('**Guide**', true) }
+  expect(wrapper.emitted('update:modelValue')).toEqual([[updated]])
+  await wrapper.setProps({ modelValue: updated })
+  await findButton(wrapper, 'readingView').trigger('click')
+  expect(wrapper.get('strong').text()).toBe('Guide')
+  expect(wrapper.find('textarea').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+test('a GM private Dossier uses one toggle for all three fields', async () => {
+  database.rows.set('dossier', { physicalDescription: 'Tall', personality: 'Curious', biography: encodeSheetText('# Travels', true) })
+  const wrapper = mount(PrivateCharacterSheet, {
+    props: { kind: 'dossier', characterName: 'Ori', ownerId: 'gm', cloudCharacterId: 'ori' }, global
+  })
+  await flushPromises()
+  expect(wrapper.findAll('h2').map(heading => heading.text())).toEqual(['physicalDescription', 'personality', 'biography'])
+  expect(wrapper.get('h3').text()).toBe('Travels')
+  expect(wrapper.find('textarea').exists()).toBe(false)
+
+  await findButton(wrapper, 'edit').trigger('click')
+  expect(wrapper.findAll('textarea').map(field => field.element.value)).toEqual(['Tall', 'Curious', '# Travels'])
+  await findButton(wrapper, 'readingView').trigger('click')
+  expect(wrapper.get('h3').text()).toBe('Travels')
+  expect(wrapper.find('textarea').exists()).toBe(false)
+  expect(database.upsert).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
 test('GM Notes save and reload as formatted text only through their private sheet type', async () => {
-  database.rows.clear()
   database.rows.set('gm-notes', { notes: 'Secret plan\n\nSecond paragraph' })
   database.rows.set('dossier', { biography: 'Public bio' })
-  database.upsert.mockClear()
-  database.from.mockImplementation(() => {
-    let type = ''
-    const query = {
-      select: () => query,
-      eq: (key: string, value: string) => {
-        if (key === 'sheet_type') type = value
-        return query
-      },
-      maybeSingle: async () => ({ data: { content: database.rows.get(type) }, error: null }),
-      upsert: database.upsert
-    }
-    return query
-  })
   const props = { kind: 'gm-notes' as const, characterName: 'Ori', ownerId: 'gm', cloudCharacterId: 'ori' }
   const editor = mount(PrivateCharacterSheet, { props, global })
   await flushPromises()
+  expect(editor.getComponent(SheetTextPreview).text()).toContain('Secret plan')
+  expect(editor.find('textarea').exists()).toBe(false)
+  await findButton(editor, 'edit').trigger('click')
   editor.get('textarea').element.setSelectionRange(0, 11)
   await findButton(editor, 'heading').trigger('click')
+  await findButton(editor, 'readingView').trigger('click')
+  expect(editor.get('h3').text()).toBe('Secret plan')
+  expect(editor.get('[role="status"]').text()).toBe('unsaved')
+  expect(database.upsert).not.toHaveBeenCalled()
   await editor.get('form').trigger('submit')
   await flushPromises()
   expect(database.from).toHaveBeenCalledWith('character_gm_sheets')
@@ -110,8 +163,8 @@ test('GM Notes save and reload as formatted text only through their private shee
 
   const reopened = mount(PrivateCharacterSheet, { props, global })
   await flushPromises()
-  await findButton(reopened, 'preview').trigger('click')
   expect(reopened.getComponent(SheetTextPreview).get('h3').text()).toBe('Secret plan')
+  expect(reopened.find('textarea').exists()).toBe(false)
   expect(reopened.text()).toContain('Second paragraph')
   reopened.unmount()
 })

@@ -246,7 +246,8 @@
             kind="dossier" :owner-id="privateSheetOwner" :character-name="store.characterName"
             :cloud-character-id="cloudEntry?.id" :dossier-public="cloudEntry?.player_facing"
             :dossier-on-roster="!!cloudEntry?.is_npc" :dossier-fallback="cloudEntry ? cloudDossier : localDossier" />
-          <RosterDossier v-else :model-value="cloudEntry ? cloudDossier : localDossier"
+          <RosterDossier v-else :key="JSON.stringify([accountId, cloudEntry?.id ?? store.characterName])"
+            :model-value="cloudEntry ? cloudDossier : localDossier" :gm-view="!!privateSheetOwner"
             :editable="cloudEntry ? canEditCloud && !cloudEntry.is_npc : showLocalDossier"
             :local="!cloudEntry" @update:model-value="editRosterDossier" />
         </v-window-item>

@@ -1,6 +1,12 @@
 <template>
   <section class="private-character-sheet doNotPrint pa-4">
-    <h1 class="text-h5 mb-1">{{ $t(`messages.privateSheet.${kind}`) }}</h1>
+    <header class="d-flex flex-wrap align-center justify-space-between mb-2" style="gap: 8px">
+      <h1 class="text-h5">{{ $t(`messages.privateSheet.${kind}`) }}</h1>
+      <v-btn v-if="!loading && !loadFailed" type="button" variant="outlined" :disabled="saving"
+        @click="editing = !editing">
+        {{ $t(editing ? 'messages.privateSheet.readingView' : 'messages.privateSheet.edit') }}
+      </v-btn>
+    </header>
     <p v-if="kind === 'dossier'" class="text-body-2 mb-5">
       {{ dossierPublic ? 'Visible to anyone signed in through Discord.'
         : dossierOnRoster ? 'Currently GM-only. If you publish this NPC, its Dossier becomes Player Facing.'
@@ -15,15 +21,26 @@
       <v-btn variant="text" @click="load">{{ $t('messages.privateSheet.retry') }}</v-btn>
     </v-alert>
     <v-form v-else @submit.prevent="save">
-      <SheetTextEditor
-        v-for="field in fields"
-        :key="field"
-        v-model="content[field]"
-        :label="$t(`messages.privateSheet.${field}`)"
-        :rows="kind === 'gm-notes' ? 12 : 5"
-        :readonly="saving"
-      />
-      <v-btn type="submit" :disabled="!dirty" :loading="saving" color="primary">
+      <template v-if="editing">
+        <SheetTextEditor
+          v-for="field in fields"
+          :key="field"
+          v-model="content[field]"
+          :label="$t(`messages.privateSheet.${field}`)"
+          :rows="kind === 'gm-notes' ? 12 : 5"
+          :readonly="saving"
+          hide-preview
+        />
+      </template>
+      <template v-else>
+        <div v-for="field in fields" :key="field" class="mb-5">
+          <h2 v-if="kind === 'dossier'" class="text-subtitle-1 font-weight-bold">
+            {{ $t(`messages.privateSheet.${field}`) }}
+          </h2>
+          <SheetTextPreview :value="content[field]" />
+        </div>
+      </template>
+      <v-btn v-if="editing || dirty" type="submit" :disabled="!dirty" :loading="saving" color="primary">
         {{ $t('messages.saveCharacter') }}
       </v-btn>
       <span class="ms-3" role="status">
@@ -42,6 +59,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { supabase } from '@/auth/supabase'
 import { getPrivateSheetId } from '@/store/privateSheetLink'
 import SheetTextEditor from './SheetTextEditor.vue'
+import SheetTextPreview from './SheetTextPreview.vue'
 
 const props = defineProps<{
   kind: 'dossier' | 'gm-notes'
@@ -57,6 +75,7 @@ const fields = props.kind === 'dossier'
   ? ['physicalDescription', 'personality', 'biography']
   : ['notes']
 const content = ref<Record<string, string>>({})
+const editing = ref(false)
 const persisted = ref('')
 const loading = ref(true)
 const saving = ref(false)

@@ -6,7 +6,7 @@
         :disabled="readonly || preview" @mousedown.prevent @click="apply(style)">
         {{ $t(`messages.privateSheet.format.${style}`) }}
       </v-btn>
-      <v-btn type="button" size="small" variant="outlined" :aria-pressed="preview" @click="preview = !preview">
+      <v-btn v-if="!hidePreview" type="button" size="small" variant="outlined" :aria-pressed="preview" @click="preview = !preview">
         {{ $t('messages.privateSheet.format.preview') }}
       </v-btn>
     </div>
@@ -21,7 +21,7 @@ import { computed, getCurrentInstance, nextTick, ref } from 'vue'
 import SheetTextPreview from './SheetTextPreview.vue'
 import { decodeSheetText, encodeSheetText, formatSheetSelection, sheetStyles, type SheetStyle } from '@/util/sheetFormatting'
 
-const props = defineProps<{ modelValue: string; label: string; rows: number; readonly?: boolean }>()
+const props = defineProps<{ modelValue: string; label: string; rows: number; readonly?: boolean; hidePreview?: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 const fieldId = `sheet-text-${getCurrentInstance()!.uid}`
 const input = ref<HTMLTextAreaElement>()

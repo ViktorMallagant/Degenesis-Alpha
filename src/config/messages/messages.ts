@@ -59,6 +59,7 @@ export const messages = {
     characterSheet: 'Inventar',
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'Spielleitungsnotizen',
+      edit: 'Bearbeiten', readingView: 'Leseansicht',
       physicalDescription: 'Aussehen', personality: 'Persönlichkeit', biography: 'Biografie',
       format: { bold: 'Fett', italic: 'Kursiv', heading: 'Überschrift', bullets: 'Aufzählung', numbered: 'Nummerierte Liste', preview: 'Vorschau' },
       notes: 'Spielleitungsnotizen', help: 'Nur für die Spielleitung. Nicht in Freigaben oder Exporten enthalten.',
@@ -331,6 +332,7 @@ export const messages = {
     characterSheet: 'Inventory',
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'GM Notes',
+      edit: 'Edit', readingView: 'Reading view',
       physicalDescription: 'Physical Description', personality: 'Personality', biography: 'Biography',
       format: { bold: 'Bold', italic: 'Italic', heading: 'Heading', bullets: 'Bulleted list', numbered: 'Numbered list', preview: 'Preview' },
       notes: 'GM Notes', help: 'GM only. Not included in shared links or exports.',
@@ -602,6 +604,7 @@ export const messages = {
     characterSheet: 'inventaire',
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'Notes du MJ',
+      edit: 'Modifier', readingView: 'Mode lecture',
       physicalDescription: 'Description physique', personality: 'Personnalité', biography: 'Biographie',
       format: { bold: 'Gras', italic: 'Italique', heading: 'Titre', bullets: 'Liste à puces', numbered: 'Liste numérotée', preview: 'Aperçu' },
       notes: 'Notes du MJ', help: 'Réservé au MJ. Non inclus dans les liens de partage ou les exports.',
