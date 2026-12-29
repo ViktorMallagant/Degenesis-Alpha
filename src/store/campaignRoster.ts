@@ -37,6 +37,11 @@ function client() {
   return supabase
 }
 
+export function isRosterSetupError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code
+  return ['42703', '42P01', 'PGRST204', 'PGRST205'].includes(code ?? '')
+}
+
 async function listEntries(table: 'campaign_characters' | 'campaign_player_npcs'): Promise<CampaignEntry[]> {
   const entries: CampaignEntry[] = []
   const pageSize = 100
@@ -47,6 +52,13 @@ async function listEntries(table: 'campaign_characters' | 'campaign_player_npcs'
     entries.push(...data)
     if (data.length < pageSize) return entries
   }
+}
+
+export async function loadCampaignPortrait(entry: CampaignEntry): Promise<string | undefined> {
+  const { data, error } = await client().from(entry.is_npc && entry.owner_id === null ? 'campaign_player_npcs' : 'campaign_characters')
+    .select('portrait:sheet->>portrait,alternate:sheet->>portraitFiche').eq('id', entry.id).maybeSingle()
+  if (error) throw error
+  return safePortrait(data?.portrait) ?? safePortrait(data?.alternate)
 }
 
 export async function listCampaignEntries(gm: boolean): Promise<CampaignEntry[]> {
@@ -83,7 +95,7 @@ export class CampaignSheetTooLarge extends Error {}
 
 export async function updateCampaignCharacter(
   entry: CampaignEntry,
-  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean } & Partial<Record<NpcTab, boolean>>
+  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean; is_npc?: true } & Partial<Record<NpcTab, boolean>>
 ): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
     .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet) } : patch)
@@ -113,7 +125,7 @@ const fields = <T extends string>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? value as T : undefined
 const text = (value: unknown) => typeof value === 'string' ? value : ''
 const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined
-const image = (value: unknown) => /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/i.test(text(value))
+const safePortrait = (value: unknown) => /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/i.test(text(value))
   ? text(value) : undefined
 
 function scores(value: unknown): [string, number][] {
@@ -136,7 +148,7 @@ export function normalizeCloudSheet(value: unknown): Character {
     potentials: scores(v.potentials), legacies: scores(v.legacies),
     age: text(v.age), gender: text(v.gender), height: text(v.height), weight: text(v.weight), experience: text(v.experience),
     editorMode: fields(v.editorMode, ['hardLimits', 'softLimits', 'free']) as Character['editorMode'],
-    portrait: image(v.portrait), portraitFiche: image(v.portraitFiche),
+    portrait: safePortrait(v.portrait), portraitFiche: safePortrait(v.portraitFiche),
     inventory: Array.isArray(v.inventory) ? v.inventory.map(record).filter(item => typeof item.itemId === 'string')
       .map(item => ({ itemId: text(item.itemId), purchasedWithResources: item.purchasedWithResources === true,
         decrementedResources: item.decrementedResources === true, level: finite(item.level),

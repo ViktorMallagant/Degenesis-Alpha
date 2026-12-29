@@ -1,23 +1,23 @@
 <template>
-  <section class="campaign-roster pa-4 pa-md-8">
-    <div class="d-flex flex-wrap align-center mb-4" style="gap: 12px">
-      <h1 class="text-h5">Campaign Roster</h1>
+  <section class="cloud-roster">
+    <header class="roster-header elevation-2">
+      <h1>Cloud Roster</h1>
       <v-spacer />
-      <v-btn variant="text" @click="refresh" :disabled="loading || working">Refresh roster</v-btn>
-    </div>
-    <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
-    <v-alert v-if="loading" type="info" variant="tonal">Loading campaign roster…</v-alert>
-    <template v-else>
-      <v-alert v-if="!gm && ready" type="info" variant="tonal" class="mb-4">
-        Published NPCs and your own submissions appear here. To submit a character, open it from your local gallery and choose <strong>Submit for GM approval</strong>.
-      </v-alert>
-      <v-alert v-if="!ready && error" type="info" variant="tonal" class="mb-4">
-        If this is the first visit since the update, the cloud roster may still need to be enabled in Supabase.
-        Your local gallery is unaffected.
+      <v-btn variant="outlined" @click="refresh" :disabled="loading || working">Refresh roster</v-btn>
+    </header>
+
+    <div class="pa-4 pa-md-7">
+      <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
+      <v-alert v-if="!ready && loading" type="info" variant="tonal">Loading cloud roster…</v-alert>
+      <v-alert v-else-if="!ready && error" type="info" variant="tonal">
+        The Cloud Roster may still need to be enabled in Supabase. Your local gallery is unaffected.
       </v-alert>
 
       <template v-if="ready">
-        <div class="roster-filters mb-4">
+        <v-alert v-if="!gm" type="info" variant="tonal" class="mb-4">
+          Published NPCs and your own submissions appear here. To submit a character, open it from your local gallery and choose <strong>Submit for GM approval</strong>.
+        </v-alert>
+        <div class="roster-filters mb-5">
           <v-text-field v-model="search" label="Search by character name" density="compact" variant="outlined" hide-details />
           <v-select v-model="cult" :items="cultOptions" label="Cult" clearable density="compact" variant="outlined" hide-details />
           <v-select v-if="gm" v-model="filter" :items="filters" label="Show" density="compact" variant="outlined" hide-details />
@@ -25,50 +25,65 @@
         </div>
 
         <p v-if="!visible.length" class="text-body-2 mb-4">No cloud characters match these filters.</p>
-        <v-card v-for="row in visible" :key="row.id" class="mb-3" variant="outlined">
-          <v-card-text class="d-flex flex-wrap align-start" style="gap: 12px">
-            <div class="mr-auto">
-              <div class="text-h6">{{ row.character_name }}</div>
+        <div v-else class="roster-grid">
+          <v-card v-for="row in visible" :key="row.id" class="roster-card" variant="flat">
+            <RosterPortrait :entry="row" :disabled="working" @open="emit('open', row)" />
+            <v-card-text class="text-center pa-3">
+              <h2 class="roster-name">{{ row.character_name }}</h2>
               <div class="text-body-2 mb-2">{{ cultLabel(row.cult) }}</div>
               <v-chip size="small" :color="row.player_facing ? 'green' : undefined">
-                {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : campaignStatusLabels[row.review_status] }}
+                {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : `PC · ${campaignStatusLabels[row.review_status]}` }}
               </v-chip>
+            </v-card-text>
+            <div class="roster-actions pa-3 pt-0">
+              <v-btn block variant="outlined" :disabled="working" @click="emit('open', row)">{{ gm ? 'Open sheet' : 'View sheet' }}</v-btn>
+              <v-btn v-if="gm && row.is_npc" block variant="tonal" :disabled="working" @click="manageId = row.id">Manage visibility</v-btn>
+              <template v-else-if="gm">
+                <v-btn v-if="row.owner_id === accountId" block variant="tonal" :disabled="working" @click="manageId = row.id">Manage as NPC</v-btn>
+                <template v-if="row.review_status === 'submitted'">
+                  <v-btn block color="green" variant="tonal" :disabled="working" @click="review(row, 'approved')">Approve</v-btn>
+                  <v-btn block color="amber" variant="tonal" :disabled="working" @click="review(row, 'changes_requested')">Request changes</v-btn>
+                </template>
+              </template>
             </div>
-            <v-btn variant="outlined" :disabled="working" @click="emit('open', row)">
-              {{ gm ? 'Open sheet' : 'View sheet' }}
-            </v-btn>
-            <template v-if="gm && !row.is_npc && row.review_status === 'submitted'">
-              <v-btn color="green" variant="tonal" :disabled="working" @click="review(row, 'approved')">Approve</v-btn>
-              <v-btn color="amber" variant="tonal" :disabled="working" @click="review(row, 'changes_requested')">Request changes</v-btn>
-            </template>
-          </v-card-text>
-          <v-card-actions v-if="gm && row.is_npc" class="flex-wrap px-4 pb-4" style="gap: 12px">
-            <v-switch
-              :model-value="row.player_facing" label="Player Facing" density="compact" hide-details
-              :disabled="working" @update:model-value="value => changeVisibility(row, value === true)"
-            />
-            <v-switch v-for="tab in optionalNpcTabs" :key="tab.key" :model-value="row[tab.key] === true"
-              :label="`${tab.label}: ${row[tab.key] ? 'Player Facing' : 'GM Only'}`" density="compact" hide-details
-              :disabled="working" @update:model-value="value => changeTabVisibility(row, tab.key, value === true)"
-            />
-            <p class="text-caption w-100">Main sheet and Dossier appear whenever this NPC is Player Facing. GM Notes always stay private.</p>
-            <v-select
-              :model-value="association[row.id] ?? null" :items="pcOptions" label="Associated Player Character"
-              :disabled="working" clearable density="compact" variant="outlined" hide-details
-              style="min-width: min(100%, 260px)" @update:model-value="value => associate(row, value)"
-            />
-          </v-card-actions>
-        </v-card>
+          </v-card>
+        </div>
       </template>
-    </template>
+    </div>
+
+    <v-dialog v-if="gm" :model-value="!!managed" max-width="520" @update:model-value="toggleManageDialog">
+      <v-card v-if="managed">
+        <v-card-title class="text-wrap">{{ managed.character_name }}</v-card-title>
+        <v-card-text>
+          <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
+          <template v-if="managed.is_npc">
+            <p class="mb-2">NPCs don’t need approval. Turn on Player Facing to publish the main sheet and Dossier. GM Notes always stay private.</p>
+            <v-switch :model-value="managed.player_facing" label="Player Facing" color="primary" density="compact" hide-details
+              :disabled="working" @update:model-value="value => changeVisibility(managed!, value === true)" />
+            <v-divider class="my-3" />
+            <v-switch v-for="tab in optionalNpcTabs" :key="tab.key" :model-value="managed[tab.key] === true"
+              :label="`${tab.label}: ${managed[tab.key] ? 'Player Facing' : 'GM Only'}`" color="primary" density="compact" hide-details
+              :disabled="working" @update:model-value="value => changeTabVisibility(managed!, tab.key, value === true)" />
+            <v-select class="mt-4" :model-value="association[managed.id] ?? null" :items="pcOptions" label="Associated Player Character"
+              :disabled="working" clearable density="compact" variant="outlined" hide-details @update:model-value="value => associate(managed!, value)" />
+          </template>
+          <template v-else>
+            <p class="mb-4">This sheet was saved as a PC and can’t be published. Convert it in place to a GM-only NPC to manage its visibility. Its sheet, Dossier and GM Notes stay attached.</p>
+            <v-btn variant="tonal" color="primary" :disabled="working" @click="convert(managed)">Convert to GM-only NPC</v-btn>
+          </template>
+        </v-card-text>
+        <v-card-actions><v-spacer /><v-btn variant="text" @click="manageId = null">Done</v-btn></v-card-actions>
+      </v-card>
+    </v-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import RosterPortrait from './RosterPortrait.vue'
 import {
-  CampaignConflict, campaignStatusLabels, listCampaignEntries, listNpcLinks, optionalNpcTabs,
+  CampaignConflict, campaignStatusLabels, isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs,
   setNpcLink, updateCampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
 } from '@/store/campaignRoster'
 
@@ -85,6 +100,11 @@ const search = ref('')
 const cult = ref<string | null>(null)
 const filter = ref('all')
 const associatedPc = ref<string | null>(null)
+const manageId = ref<string | null>(null)
+const managed = computed(() => entries.value.find(row => row.id === manageId.value))
+function toggleManageDialog(open: boolean) {
+  if (!open) manageId.value = null
+}
 const filters = [
   { title: 'All characters', value: 'all' }, { title: 'Awaiting review', value: 'submitted' },
   { title: 'All PCs', value: 'pcs' }, { title: 'Player Facing NPCs', value: 'facing' },
@@ -120,18 +140,16 @@ async function refresh() {
   loading.value = true
   const { gm } = props
   try {
-    const [rows, links] = await Promise.all([
-      listCampaignEntries(gm), gm ? listNpcLinks() : []
-    ])
+    const [rows, links] = await Promise.all([listCampaignEntries(gm), gm ? listNpcLinks() : []])
     if (current !== generation) return
     entries.value = rows
     association.value = Object.fromEntries(links.map(link => [link.npc_id, link.pc_id]))
     ready.value = true
-  } catch {
+  } catch (err) {
     if (current !== generation) return
     ready.value = false
     entries.value = []
-    error.value = 'Could not load the campaign roster.'
+    error.value = isRosterSetupError(err) ? 'The Cloud Roster needs its Supabase setup or visibility upgrade.' : 'Could not load the Cloud Roster.'
   } finally {
     if (current === generation) loading.value = false
   }
@@ -173,11 +191,37 @@ const changeTabVisibility = (row: CampaignEntry, tab: NpcTab, shown: boolean) =>
 const associate = (row: CampaignEntry, pcId: string | null) =>
   action(() => setNpcLink(row.id, pcId), 'Could not update the associated player character.')
 
-watch(() => [props.accountId, props.gm], refresh, { immediate: true })
+function convert(row: CampaignEntry) {
+  if (row.is_npc || row.owner_id !== props.accountId) return
+  if (Object.values(association.value).includes(row.id)) {
+    error.value = 'Remove this character from any Associated Player Character fields before converting it.'
+    return
+  }
+  if (!window.confirm(`Convert ${row.character_name} to a GM-only NPC? This removes its PC approval status but keeps its sheet and notes.`)) return
+  return action(async () => {
+    await updateCampaignCharacter(row, { is_npc: true, review_status: 'draft' })
+  }, 'Could not convert this sheet. Make sure the NPC conversion upgrade has been run in Supabase.')
+}
+
+watch(() => [props.accountId, props.gm], () => {
+  ready.value = false
+  entries.value = []
+  manageId.value = null
+  void refresh()
+}, { immediate: true })
 onUnmounted(() => { generation++ })
 </script>
 
 <style scoped>
-.campaign-roster { max-width: 1200px; margin-inline: auto; }
+.cloud-roster { min-height: 100vh; background: rgb(var(--v-theme-surface)); }
+.roster-header {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding: 20px 28px; background: rgb(var(--v-theme-surface-variant));
+}
+.roster-header h1 { font-size: 1rem; text-transform: uppercase; letter-spacing: .15em; }
 .roster-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 20px; }
+.roster-card { min-width: 0; display: flex; flex-direction: column; background: rgb(var(--v-theme-surface-variant)); }
+.roster-name { font-size: .9rem; text-transform: uppercase; letter-spacing: .08em; overflow-wrap: anywhere; }
+.roster-actions { display: grid; gap: 6px; margin-top: auto; }
 </style>

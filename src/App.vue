@@ -25,7 +25,7 @@
           </v-list-item>
           <v-list-item v-if="accountId" role="button" link @click="openCampaignRoster"
             :variant="campaignRosterMode ? 'tonal' : 'plain'" :prepend-icon="mdiCloudOutline">
-            Campaign Roster
+            Cloud Roster
           </v-list-item>
           <v-divider class="mt-2 mb-2"></v-divider>
           <v-list-item role="button" link class="createNewCharacterButton">
@@ -591,7 +591,9 @@ async function copyToCloud(npc: boolean, submit = false) {
     if (accountId.value !== user) return
     if (existing) {
       if (existing.owner_id !== user || existing.is_npc !== npc) {
-        return notifyCloud('This local character already has a different cloud copy. Open it from the roster.', true)
+        return notifyCloud(npc && existing.owner_id === user && !existing.is_npc
+          ? 'This character is already in the Cloud Roster as a PC. Use Manage as NPC on its card to convert it without duplicating it.'
+          : 'This local character already has a different cloud copy. Open it from the Cloud Roster.', true)
       }
       if (submit && existing.review_status !== 'draft') {
         showCloudCharacter(existing, existing.sheet)
