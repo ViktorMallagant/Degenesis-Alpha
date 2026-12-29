@@ -100,11 +100,14 @@ local gallery. **Dossier** and **GM Notes** start GM-only; publishing a cloud NP
 makes its Dossier, but not its GM Notes, visible to signed-in Discord users.
 Use **Save** on each tab.
 
-The text is stored in Supabase outside the regular sheet and never included in
-PDFs, JSON exports, or public share links. When a GM saves a local character to the
+GM Notes are stored in Supabase outside the regular sheet and never included in
+PDFs, JSON exports, or public share links. The Dossier is included in manual JSON
+downloads, but not PDFs or public share links. When a GM saves a local character to the
 campaign roster, its existing private tabs use the same ID. Open that cloud
-sheet on any device to get the private tabs for your GM account. A local JSON
-export does not carry the private link or text.
+sheet on any device to get the private tabs for your GM account. A JSON export does
+not carry the private link or grant access to the original cloud record. To hand off a
+character, save its Dossier, export the JSON, and send the file to the player. Importing
+it restores the Dossier locally, and the player's submission belongs to their account.
 
 ### Cloud Roster
 

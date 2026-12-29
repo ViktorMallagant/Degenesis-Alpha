@@ -2,8 +2,10 @@
   <section class="private-character-sheet doNotPrint pa-4">
     <h1 class="text-h5 mb-1">{{ $t(`messages.privateSheet.${kind}`) }}</h1>
     <p v-if="kind === 'dossier'" class="text-body-2 mb-5">
-      {{ dossierPublic ? 'Visible to anyone signed in through Discord. Keep secrets in GM Notes.'
-        : 'Currently GM-only. If you publish this NPC, its Dossier becomes Player Facing with the main sheet.' }}
+      {{ dossierPublic ? 'Visible to anyone signed in through Discord.'
+        : dossierOnRoster ? 'Currently GM-only. If you publish this NPC, its Dossier becomes Player Facing.'
+        : 'The saved Dossier is included when you export this character as JSON.' }}
+      Keep secrets in GM Notes.
     </p>
     <p v-else class="text-body-2 mb-5">{{ $t('messages.privateSheet.help') }}</p>
 

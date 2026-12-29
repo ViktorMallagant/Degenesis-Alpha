@@ -173,6 +173,7 @@
         @delete="deleteCharacter"
         @create-new="openCreateNewDialog"
         @import="triggerCharacterImport"
+        @export-character="exportLocalCharacter"
       />
     </v-main>
     <v-main v-else-if="nameGeneratorMode" class="bg-grey-darken-4">
@@ -226,7 +227,7 @@
       </v-tabs>
       <v-window v-model="tab">
         <v-window-item value="edit">
-          <Editor> </Editor>
+          <Editor @export-character="exportActiveCharacter" />
         </v-window-item>
         <v-window-item v-if="!publishedView || cloudEntry?.show_inventory" value="sheet">
           <div class="bg-grey-lighten-3">
@@ -244,7 +245,7 @@
             :key="JSON.stringify([privateSheetOwner, cloudEntry?.id ?? store.characterName])"
             kind="dossier" :owner-id="privateSheetOwner" :character-name="store.characterName"
             :cloud-character-id="cloudEntry?.id" :dossier-public="cloudEntry?.player_facing"
-            :dossier-on-roster="!!cloudEntry?.is_npc" :dossier-fallback="cloudEntry ? cloudDossier : undefined" />
+            :dossier-on-roster="!!cloudEntry?.is_npc" :dossier-fallback="cloudEntry ? cloudDossier : localDossier" />
           <RosterDossier v-else :model-value="cloudEntry ? cloudDossier : localDossier"
             :editable="cloudEntry ? canEditCloud && !cloudEntry.is_npc : showLocalDossier"
             :local="!cloudEntry" @update:model-value="editRosterDossier" />
@@ -315,7 +316,7 @@ import PrivateCharacterSheet from '@/components/PrivateCharacterSheet.vue'
 import RosterDossier from '@/components/RosterDossier.vue'
 import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
-import { getCloudCopyId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
+import { getCloudCopyId, getPrivateSheetId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
 import { CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, normalizeCloudSheet,
   loadGmDossier, normalizeDossier, updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type Dossier } from '@/store/campaignRoster'
 import config from '@/config'
@@ -341,6 +342,7 @@ import { useDisplay, useTheme } from 'vuetify'
 import type { VFileInput, VForm } from 'vuetify/components'
 import Editor from './components/EditorTab.vue'
 import { decodeCharacter } from '@/util/share'
+import { downloadCharacterJson, parseCharacterJson, serializeCharacterJson, snapshotCharacterJsonFields } from '@/util/characterJson'
 import { useApplicationStore } from './store/application'
 import { ranksByCult } from '@/config/cults/cults'
 
@@ -386,12 +388,46 @@ const canOpenGmDossier = computed(() => !!privateSheetOwner.value &&
 const showLocalDossier = computed(() => !cloudEntry.value && !isSharedView.value && !openedFromShare.value)
 const showRosterDossier = computed(() => !!cloudEntry.value || showLocalDossier.value)
 
+function localDossierFor(name: string, owner: string): Dossier | null {
+  return loadLocalDossier(name, owner) ?? (owner !== 'offline' ? loadLocalDossier(name, 'offline') : null)
+}
+
+async function exportLocalCharacter(sheet: Character) {
+  const owner = accountId.value
+  const gm = gmUserId.value
+  const snapshot = snapshotCharacterJsonFields(sheet)
+  try {
+    const local = localDossierFor(snapshot.name, owner ?? 'offline')
+    const dossier = owner && gm === owner ? (await loadGmDossier(getPrivateSheetId(snapshot.name), owner)) ?? local : local
+    if (accountId.value === owner && gmUserId.value === gm) downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, dossier))
+  } catch {
+    notifyCloud('Could not export the JSON with its Dossier. Please retry so the file does not leave it out.', true)
+  }
+}
+
+async function exportActiveCharacter() {
+  if (isSharedView.value) return
+  const entry = cloudEntry.value
+  if (!entry) return exportLocalCharacter(store.asCharacter)
+  if (!canEditCloud.value) return
+  const owner = accountId.value
+  const snapshot = snapshotCharacterJsonFields(store.asCharacter)
+  const dossier = normalizeDossier(cloudDossier.value)
+  try {
+    const savedNpcDossier = entry.is_npc && owner && entry.owner_id === owner ? await loadGmDossier(entry.id, owner) : null
+    if (accountId.value === owner && canEditCloud.value && cloudEntry.value?.id === entry.id) {
+      downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, savedNpcDossier ?? dossier))
+    }
+  } catch {
+    notifyCloud('Could not export the JSON with its Dossier. Please retry so the file does not leave it out.', true)
+  }
+}
+
 watch([localDossierOwner, () => store.characterName, showLocalDossier], ([owner, name, local]) => {
   localDossier.value = normalizeDossier(null)
   if (owner && name && local) {
     try {
-      const draft = loadLocalDossier(name, owner)
-      localDossier.value = draft ?? loadLocalDossier(name, 'offline') ?? normalizeDossier(null)
+      localDossier.value = localDossierFor(name, owner) ?? normalizeDossier(null)
     } catch {
       notifyCloud('Could not read the local Dossier.', true)
     }
@@ -777,22 +813,27 @@ const triggerCharacterImport = () => {
 }
 const importCharacter = async () => {
   if (importFile.value && importFile.value.files && importFile.value.files.length == 1) {
-    const content = await importFile.value.files[0].text()
     try {
-      const parsed: Character = JSON.parse(content)
-      if (parsed && parsed.storageVersion === 'v1' && canLeaveCloud()) {
-        clearCloud()
-        setUtilityMode(null)
-        isSharedView.value = false
-        openedFromShare.value = false
-        store.loadCharacter(parsed)
-        importForm.value?.reset()
-        showNavigationDrawer.value = !mobile.value
-      } else {
-        console.warn('Invalid storage version: ', parsed.storageVersion)
+      const { sheet, dossier } = parseCharacterJson(await importFile.value.files[0].text())
+      if (!canLeaveCloud()) return
+      if (dossier && characterExists(sheet.name) && !window.confirm(
+        `A local character named ${sheet.name} already exists. Replace the local sheet and import this Dossier? The Cloud Roster and GM Notes will not change.`
+      )) return
+      if (dossier) storeLocalDossier(sheet.name, localDossierOwner.value, dossier)
+      clearCloud()
+      setUtilityMode(null)
+      isSharedView.value = false
+      openedFromShare.value = false
+      store.loadCharacter(sheet, true)
+      if (dossier) {
+        localDossier.value = dossier
+        tab.value = 'dossier'
       }
-    } catch (e) {
-      console.error(e)
+      showNavigationDrawer.value = !mobile.value
+    } catch {
+      notifyCloud('Could not import this character JSON. Check the file and try again.', true)
+    } finally {
+      importForm.value?.reset()
     }
   } else {
     console.warn('File upload failed')

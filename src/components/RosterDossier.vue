@@ -1,7 +1,7 @@
 <template>
   <section class="roster-dossier pa-4 mx-auto">
     <h1 class="text-h5 mb-2">{{ $t('messages.privateSheet.dossier') }}</h1>
-    <p v-if="local" class="text-body-2 mb-4">Saved in this browser and included when you submit the character for GM approval. Keep the Dossier suitable for other players.</p>
+    <p v-if="local" class="text-body-2 mb-4">Saved in this browser and included in JSON exports and submissions for GM approval. Keep the Dossier suitable for other players.</p>
     <p v-else-if="editable" class="text-body-2 mb-4">Use <strong>Save to cloud</strong> to save these changes. A Player Facing PC shares this Dossier with signed-in players.</p>
     <template v-if="editable">
       <v-textarea v-for="field in dossierFields" :key="field" :model-value="modelValue[field]"

@@ -34,7 +34,7 @@
         {{ $t('messages.shareCharacter') }}
         <v-icon :icon="mdiShareVariant" />
       </v-btn>
-      <v-btn @click="downloadCharacter" stacked v-if="!isSharedView">
+      <v-btn @click="emit('exportCharacter')" stacked v-if="!isSharedView">
         {{ $t('messages.exportCharacter') }}
         <v-icon :icon="mdiExport" />
       </v-btn>
@@ -677,6 +677,7 @@ import CCCSelector from './CCCSelector.vue'
 import ImageCropperDialog from './ImageCropperDialog.vue'
 
 const store = useCharacterStore()
+const emit = defineEmits<{ (e: 'exportCharacter'): void }>()
 const appStore = useApplicationStore()
 const i18n = useI18n()
 const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
@@ -874,29 +875,6 @@ const deleteCharacter = (name: string) => {
   if (appStore.storedCharacters.size > 0) {
     loadCharacter(appStore.getStoredCharacters[0].name)
   }
-}
-
-const createDownload = (filename: string, text: string) => {
-  const element = document.createElement('a')
-  element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text))
-  element.setAttribute('download', filename)
-
-  element.style.display = 'none'
-  document.body.appendChild(element)
-
-  element.click()
-
-  document.body.removeChild(element)
-}
-
-const sanitizeFilename = (name: string): string =>
-  name.trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'character'
-
-const downloadCharacter = () => {
-  createDownload(
-    `${sanitizeFilename(store.characterName)}.json`,
-    JSON.stringify(store.asCharacter, null, 2)
-  )
 }
 
 const giftedLegacy = computed(() => AllLegacies.find(l => l.name === 'gifted'))
