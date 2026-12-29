@@ -8,9 +8,8 @@
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
     <v-alert v-if="loading" type="info" variant="tonal">Loading campaign roster…</v-alert>
     <template v-else>
-      <v-alert v-if="!gm && !isMember && !error" type="info" variant="tonal" class="mb-4">
-        Ask your GM to add this account to the campaign. Keep building characters in your local gallery in the meantime.
-        <div class="mt-2">Player ID: <code>{{ accountId }}</code></div>
+      <v-alert v-if="!gm && ready" type="info" variant="tonal" class="mb-4">
+        Published NPCs and your own submissions appear here. To submit a character, open it from your local gallery and choose <strong>Submit for GM approval</strong>.
       </v-alert>
       <v-alert v-if="!ready && error" type="info" variant="tonal" class="mb-4">
         If this is the first visit since the update, the cloud roster may still need to be enabled in Supabase.
@@ -35,8 +34,8 @@
                 {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : campaignStatusLabels[row.review_status] }}
               </v-chip>
             </div>
-            <v-btn variant="outlined" :disabled="working" @click="emit('open', row.id)">
-              {{ row.owner_id === accountId && (isMember || gm) ? 'Open sheet' : 'View sheet' }}
+            <v-btn variant="outlined" :disabled="working" @click="emit('open', row)">
+              {{ gm ? 'Open sheet' : 'View sheet' }}
             </v-btn>
             <template v-if="gm && !row.is_npc && row.review_status === 'submitted'">
               <v-btn color="green" variant="tonal" :disabled="working" @click="review(row, 'approved')">Approve</v-btn>
@@ -48,6 +47,11 @@
               :model-value="row.player_facing" label="Player Facing" density="compact" hide-details
               :disabled="working" @update:model-value="value => changeVisibility(row, value === true)"
             />
+            <v-switch v-for="tab in optionalNpcTabs" :key="tab.key" :model-value="row[tab.key] === true"
+              :label="`${tab.label}: ${row[tab.key] ? 'Player Facing' : 'GM Only'}`" density="compact" hide-details
+              :disabled="working" @update:model-value="value => changeTabVisibility(row, tab.key, value === true)"
+            />
+            <p class="text-caption w-100">Main sheet and Dossier appear whenever this NPC is Player Facing. GM Notes always stay private.</p>
             <v-select
               :model-value="association[row.id] ?? null" :items="pcOptions" label="Associated Player Character"
               :disabled="working" clearable density="compact" variant="outlined" hide-details
@@ -55,22 +59,6 @@
             />
           </v-card-actions>
         </v-card>
-
-        <v-expansion-panels v-if="gm" class="mt-6">
-          <v-expansion-panel title="Campaign player access">
-            <v-expansion-panel-text>
-              <p class="mb-3">Ask a player to sign in with Discord and send you the Player ID shown on their Campaign Roster. Add it here to let them submit sheets and open Player Facing NPCs.</p>
-              <v-form class="d-flex flex-wrap align-start" style="gap: 12px" @submit.prevent="admit">
-                <v-text-field v-model.trim="playerId" label="Player ID" density="compact" variant="outlined" :disabled="working" />
-                <v-btn type="submit" :disabled="working || !validUid || players.includes(playerId.toLowerCase())">Add player</v-btn>
-              </v-form>
-              <div v-for="id in players" :key="id" class="d-flex flex-wrap align-center my-2" style="gap: 12px">
-                <code>{{ id }}</code>
-                <v-btn size="small" variant="text" color="error" :disabled="working" @click="revoke(id)">Remove access</v-btn>
-              </div>
-            </v-expansion-panel-text>
-          </v-expansion-panel>
-        </v-expansion-panels>
       </template>
     </template>
   </section>
@@ -80,17 +68,15 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  CampaignConflict, campaignStatusLabels, listCampaignEntries, listCampaignPlayers, listNpcLinks, playerMembership,
-  setCampaignPlayer, setNpcLink, updateCampaignCharacter, type CampaignEntry, type ReviewStatus
+  CampaignConflict, campaignStatusLabels, listCampaignEntries, listNpcLinks, optionalNpcTabs,
+  setNpcLink, updateCampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
 } from '@/store/campaignRoster'
 
 const props = defineProps<{ accountId: string; gm: boolean }>()
-const emit = defineEmits<{ (e: 'open', id: string): void; (e: 'membership', admitted: boolean): void }>()
+const emit = defineEmits<{ (e: 'open', row: CampaignEntry): void }>()
 const { t, te } = useI18n()
 const entries = ref<CampaignEntry[]>([])
-const players = ref<string[]>([])
 const association = ref<Record<string, string>>({})
-const isMember = ref(false)
 const ready = ref(false)
 const loading = ref(true)
 const working = ref(false)
@@ -99,8 +85,6 @@ const search = ref('')
 const cult = ref<string | null>(null)
 const filter = ref('all')
 const associatedPc = ref<string | null>(null)
-const playerId = ref('')
-const validUid = computed(() => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(playerId.value))
 const filters = [
   { title: 'All characters', value: 'all' }, { title: 'Awaiting review', value: 'submitted' },
   { title: 'All PCs', value: 'pcs' }, { title: 'Player Facing NPCs', value: 'facing' },
@@ -134,17 +118,14 @@ async function refresh() {
   const current = ++generation
   error.value = ''
   loading.value = true
-  const { gm, accountId } = props
+  const { gm } = props
   try {
-    const [rows, member, links, admitted] = await Promise.all([
-      listCampaignEntries(), playerMembership(accountId), gm ? listNpcLinks() : [], gm ? listCampaignPlayers() : []
+    const [rows, links] = await Promise.all([
+      listCampaignEntries(gm), gm ? listNpcLinks() : []
     ])
     if (current !== generation) return
     entries.value = rows
-    isMember.value = member
-    emit('membership', member)
     association.value = Object.fromEntries(links.map(link => [link.npc_id, link.pc_id]))
-    players.value = admitted
     ready.value = true
   } catch {
     if (current !== generation) return
@@ -177,26 +158,20 @@ const review = (row: CampaignEntry, review_status: ReviewStatus) => action(async
 }, 'Could not update the review status.')
 
 const changeVisibility = (row: CampaignEntry, player_facing: boolean) => {
-  if (player_facing && !window.confirm(`Show the full regular sheet for ${row.character_name} to campaign players? Dossier and GM Notes remain private.`)) return
+  const enabled = optionalNpcTabs.filter(tab => row[tab.key]).map(tab => tab.label)
+  const tabs = ['Main Sheet', 'Dossier', ...enabled].join(', ')
+  if (player_facing && !window.confirm(`Show these tabs for ${row.character_name} to anyone signed in through Discord? ${tabs}. GM Notes stay private.`)) return
   return action(async () => { await updateCampaignCharacter(row, { player_facing }) }, 'Could not update visibility.')
+}
+
+const changeTabVisibility = (row: CampaignEntry, tab: NpcTab, shown: boolean) => {
+  const label = optionalNpcTabs.find(option => option.key === tab)?.label
+  if (row.player_facing && shown && !window.confirm(`Show the ${label} tab for ${row.character_name} to anyone signed in through Discord?`)) return
+  return action(async () => { await updateCampaignCharacter(row, { [tab]: shown }) }, 'Could not update tab visibility.')
 }
 
 const associate = (row: CampaignEntry, pcId: string | null) =>
   action(() => setNpcLink(row.id, pcId), 'Could not update the associated player character.')
-
-const admit = () => {
-  if (!validUid.value) return
-  const uid = playerId.value.toLowerCase()
-  return action(async () => {
-    await setCampaignPlayer(uid, true)
-    playerId.value = ''
-  }, 'Could not add this player. Check that they have signed in and that the Player ID is correct.')
-}
-
-const revoke = (id: string) => {
-  if (window.confirm('Remove this player’s campaign access? Their saved sheets will not be deleted.'))
-    return action(() => setCampaignPlayer(id, false), 'Could not remove this player.')
-}
 
 watch(() => [props.accountId, props.gm], refresh, { immediate: true })
 onUnmounted(() => { generation++ })

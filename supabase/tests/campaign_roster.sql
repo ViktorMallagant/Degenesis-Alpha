@@ -1,4 +1,5 @@
--- Run in the SQL Editor of a test project with both migrations applied.
+-- Historical regression test: run after the first two migrations, before the
+-- player visibility upgrade. For the current policies see campaign_player_visibility.sql.
 begin;
 
 insert into auth.users (id) values

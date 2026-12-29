@@ -96,42 +96,28 @@ on conflict do nothing;
 ```
 
 Reload the site while signed in as that account and open a character from the
-local gallery. **Dossier** and **GM Notes** remain hidden unless the signed-in
-account is allowlisted. Database row-level security also prevents players and
-other GMs from accessing the owner's entries directly. Use **Save** on each tab.
+local gallery. **Dossier** and **GM Notes** start GM-only; publishing a cloud NPC
+makes its Dossier, but not its GM Notes, visible to signed-in Discord users.
+Use **Save** on each tab.
 
 The text is stored in Supabase outside the regular sheet and never included in
-PDFs, JSON exports, or share links. When a GM saves a local character to the
+PDFs, JSON exports, or public share links. When a GM saves a local character to the
 campaign roster, its existing private tabs use the same ID. Open that cloud
 sheet on any device to get the private tabs for your GM account. A local JSON
 export does not carry the private link or text.
 
 ### Campaign roster
 
-Once the private GM sheets are working, run the
-[campaign roster migration](supabase/migrations/20261229000000_campaign_roster.sql)
-in the same project's **Supabase SQL Editor**. No changes to Discord OAuth,
-GitHub Pages settings, or frontend keys are needed. Reload the site and use
-**Campaign Roster** in the sidebar.
+Once the private GM sheets are working, run the [original roster migration](supabase/migrations/20261229000000_campaign_roster.sql)
+if not already applied, then run the [player visibility upgrade](supabase/migrations/20261230000000_campaign_player_visibility.sql)
+in the same project's **Supabase SQL Editor**. No Discord OAuth changes are required.
 
-- Under **Campaign player access**, add the Player ID that a signed-in player
-  sees in their roster. A Discord login alone does not give users access to the
-  campaign. Removing a player revokes NPC access and submissions without
-  deleting their saved sheets.
-- Open a local character, then choose **Save to cloud** for a PC or **Save as
-  GM-only NPC** for an NPC. The local copy stays in the gallery and is no longer
-  linked to changes made to the regular cloud sheet. Open the cloud copy via
-  the roster on subsequent visits. The display/PDF portraits are kept, but the
-  uncropped original stays local. A cloud sheet can be up to 2 MB.
-- A PC starts as a private draft. **Submit for GM review** makes it visible to
-  the GM, who can approve it or request changes. Saving an edited PC as a draft
-  requires a new submission. PCs never appear to other players.
-- NPCs start GM-only. Turn on **Player Facing** to share the **entire regular
-  sheet**, including any text in **Other → Notes** and its portrait, with
-  admitted players. **Dossier**, **GM Notes**, and the Associated Player
-  Character link are separate and remain GM-only. Cult and PC associations can
-  be used to filter the roster. Revoking visibility blocks future access but
-  cannot recall something somebody already viewed or copied.
+- Anyone who signs in through Discord can see published NPCs in **Campaign Roster**.
+  This does not restrict access to members of a particular Discord server. No Player ID admission step is needed.
+- A player opens a local character and chooses **Submit for GM approval**. The cloud copy is read-only for players, including the submitter. The GM can edit, approve, or request changes. Other players cannot see the submission. Pre-upgrade cloud drafts can still be submitted as saved.
+- For NPCs, choose **Save as GM-only NPC** from the local character, then use the **Player Facing** switch on its roster card. **Main Sheet** and **Dossier** always appear once published. **Inventory**, **Cult Relationships**, and **Other** each have their own switch and start GM-only. **GM Notes** and PC associations never appear to players. Keep any private material out of a published NPC's Dossier and other enabled tabs.
+- The upgrade makes previously published NPCs GM-only once, so the GM can review their Dossiers before republishing. Turning off a switch blocks future access but cannot recall what someone already saw or copied.
+- Saving or submitting a cloud copy leaves your local sheet unchanged. The display/PDF portraits are kept, but the uncropped original stays local. A cloud sheet can be up to 2 MB.
 - Cloud sheets use explicit saves and check for a newer revision before writing.
   If another device edits the same sheet, reopen it from the roster before
   saving again. Public share-link buttons are omitted from cloud sheets.

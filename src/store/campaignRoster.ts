@@ -8,18 +8,28 @@ export const campaignStatusLabels: Record<ReviewStatus, string> = {
 }
 export type CampaignEntry = {
   id: string
-  owner_id: string
+  owner_id: string | null
   character_name: string
   cult: string | null
   is_npc: boolean
   player_facing: boolean
+  show_inventory?: boolean
+  show_cult_relationships?: boolean
+  show_other?: boolean
   review_status: ReviewStatus
   revision: number
   updated_at: string
 }
 
-const columns = 'id,owner_id,character_name,cult,is_npc,player_facing,review_status,revision,updated_at'
-export type CampaignCharacter = CampaignEntry & { sheet: Character }
+const columns = 'id,owner_id,character_name,cult,is_npc,player_facing,review_status,revision,updated_at,show_inventory,show_cult_relationships,show_other'
+export type Dossier = Record<'physicalDescription' | 'personality' | 'biography', string>
+export type CampaignCharacter = CampaignEntry & { sheet: Character; dossier?: Dossier }
+export const optionalNpcTabs = [
+  { key: 'show_inventory', label: 'Inventory' },
+  { key: 'show_cult_relationships', label: 'Cult Relationships' },
+  { key: 'show_other', label: 'Other' }
+] as const
+export type NpcTab = typeof optionalNpcTabs[number]['key']
 export type NpcLink = { npc_id: string; pc_id: string }
 
 function client() {
@@ -27,18 +37,11 @@ function client() {
   return supabase
 }
 
-export async function playerMembership(accountId: string): Promise<boolean> {
-  const { data, error } = await client().from('campaign_players').select('user_id')
-    .eq('user_id', accountId).maybeSingle()
-  if (error) throw error
-  return data?.user_id === accountId
-}
-
-export async function listCampaignEntries(): Promise<CampaignEntry[]> {
+async function listEntries(table: 'campaign_characters' | 'campaign_player_npcs'): Promise<CampaignEntry[]> {
   const entries: CampaignEntry[] = []
   const pageSize = 100
   for (let start = 0; ; start += pageSize) {
-    const { data, error } = await client().from('campaign_characters').select(columns)
+    const { data, error } = await client().from(table).select(columns)
       .order('id').range(start, start + pageSize - 1)
     if (error) throw error
     entries.push(...data)
@@ -46,16 +49,31 @@ export async function listCampaignEntries(): Promise<CampaignEntry[]> {
   }
 }
 
-export async function getCampaignCharacter(id: string): Promise<CampaignCharacter | null> {
-  const { data, error } = await client().from('campaign_characters').select(`${columns},sheet`)
-    .eq('id', id).maybeSingle()
-  if (error) throw error
-  return data ? { ...data, sheet: normalizeCloudSheet(data.sheet) } : null
+export async function listCampaignEntries(gm: boolean): Promise<CampaignEntry[]> {
+  const own = listEntries('campaign_characters')
+  if (gm) return own
+  const [pcs, npcs] = await Promise.all([own, listEntries('campaign_player_npcs')])
+  const entries = new Map(pcs.map(row => [row.id, row]))
+  npcs.forEach(row => entries.set(row.id, row))
+  return [...entries.values()]
 }
 
-export async function createCampaignCharacter(id: string, ownerId: string, sheet: Character, npc: boolean): Promise<CampaignEntry> {
+export async function getCampaignCharacter(id: string, publishedNpc = false): Promise<CampaignCharacter | null> {
+  const { data, error } = await client().from(publishedNpc ? 'campaign_player_npcs' : 'campaign_characters').select(`${columns},sheet`)
+    .eq('id', id).maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  if (!publishedNpc) return { ...data, sheet: normalizeCloudSheet(data.sheet) }
+  const dossier = await client().from('campaign_player_dossiers').select('dossier').eq('id', id).maybeSingle()
+  if (dossier.error) throw dossier.error
+  if (!dossier.data) return null
+  return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: dossier.data.dossier }
+}
+
+export async function createCampaignCharacter(id: string, ownerId: string, sheet: Character, npc: boolean, submit = false): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
-    .insert({ id, owner_id: ownerId, sheet: prepareCloudSheet(sheet), is_npc: npc }).select(columns).single()
+    .insert({ id, owner_id: ownerId, sheet: prepareCloudSheet(sheet), is_npc: npc,
+      review_status: submit ? 'submitted' : 'draft' }).select(columns).single()
   if (error) throw error
   return data
 }
@@ -65,7 +83,7 @@ export class CampaignSheetTooLarge extends Error {}
 
 export async function updateCampaignCharacter(
   entry: CampaignEntry,
-  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean }
+  patch: { sheet?: Character; review_status?: ReviewStatus; player_facing?: boolean } & Partial<Record<NpcTab, boolean>>
 ): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
     .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet) } : patch)
@@ -84,18 +102,6 @@ export async function listNpcLinks(): Promise<NpcLink[]> {
 export async function setNpcLink(npcId: string, pcId: string | null): Promise<void> {
   const db = client().from('campaign_npc_links')
   const { error } = pcId ? await db.upsert({ npc_id: npcId, pc_id: pcId }) : await db.delete().eq('npc_id', npcId)
-  if (error) throw error
-}
-
-export async function listCampaignPlayers(): Promise<string[]> {
-  const { data, error } = await client().from('campaign_players').select('user_id').order('user_id')
-  if (error) throw error
-  return data.map(row => row.user_id)
-}
-
-export async function setCampaignPlayer(uid: string, admitted: boolean): Promise<void> {
-  const db = client().from('campaign_players')
-  const { error } = admitted ? await db.insert({ user_id: uid }) : await db.delete().eq('user_id', uid)
   if (error) throw error
 }
 

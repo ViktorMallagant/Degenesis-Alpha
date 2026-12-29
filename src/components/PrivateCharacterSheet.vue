@@ -1,7 +1,11 @@
 <template>
   <section class="private-character-sheet doNotPrint pa-4">
     <h1 class="text-h5 mb-1">{{ $t(`messages.privateSheet.${kind}`) }}</h1>
-    <p class="text-body-2 mb-5">{{ $t('messages.privateSheet.help') }}</p>
+    <p v-if="kind === 'dossier'" class="text-body-2 mb-5">
+      {{ dossierPublic ? 'Visible to anyone signed in through Discord. Keep secrets in GM Notes.'
+        : 'Currently GM-only. If you publish this NPC, its Dossier becomes Player Facing with the main sheet.' }}
+    </p>
+    <p v-else class="text-body-2 mb-5">{{ $t('messages.privateSheet.help') }}</p>
 
     <v-progress-linear v-if="loading" indeterminate :aria-label="$t('messages.privateSheet.loading')" />
     <v-alert v-else-if="loadFailed" type="error" variant="tonal">
@@ -43,6 +47,8 @@ const props = defineProps<{
   characterName: string
   ownerId: string
   cloudCharacterId?: string
+  dossierPublic?: boolean
+  dossierOnRoster?: boolean
 }>()
 
 const fields = props.kind === 'dossier'
@@ -83,6 +89,9 @@ async function load() {
 
 async function save() {
   if (!supabase || !characterId || saving.value || !dirty.value) return
+  if (props.kind === 'dossier' && props.dossierOnRoster && !window.confirm(
+    'Save this Dossier? It is visible to signed-in players whenever this NPC is Player Facing.'
+  )) return
   saving.value = true
   saveFailed.value = false
   const snapshot = { ...content.value }
