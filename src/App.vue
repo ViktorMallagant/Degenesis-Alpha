@@ -318,6 +318,7 @@ import RosterDossier from '@/components/RosterDossier.vue'
 import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
 import { getCloudCopyId, getPrivateSheetId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
+import { appendDossierPages } from '@/util/dossierPdf'
 import { CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, normalizeCloudSheet,
   loadGmDossier, normalizeDossier, updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type Dossier } from '@/store/campaignRoster'
 import config from '@/config'
@@ -364,13 +365,13 @@ const cloudDossier = ref<Dossier>(normalizeDossier(null))
 const localDossier = ref<Dossier>(normalizeDossier(null))
 const dossierBaseline = ref('')
 const publishedView = computed(() => !!cloudEntry.value && cloudEntry.value.owner_id === null)
-provide('isPublishedSheet', publishedView)
 const cloudBaseline = ref('')
 const cloudBusy = ref(false)
 const cloudMessageVisible = ref(false)
 const cloudMessage = ref('')
 const cloudMessageError = ref(false)
 const canEditCloud = computed(() => !!cloudEntry.value && isCampaignGm.value && !publishedView.value)
+provide('isReadOnlyRoster', computed(() => !!cloudEntry.value && !canEditCloud.value))
 const canDownloadCharacter = computed(() => {
   const entry = cloudEntry.value
   if (!entry) return true
@@ -398,13 +399,25 @@ function localDossierFor(name: string, owner: string): Dossier | null {
   return loadLocalDossier(name, owner) ?? (owner !== 'offline' ? loadLocalDossier(name, 'offline') : null)
 }
 
+async function localExportDossier(name: string, owner: string | null, gm: string | null) {
+  const local = localDossierFor(name, owner ?? 'offline')
+  return owner && gm === owner ? (await loadGmDossier(getPrivateSheetId(name), owner)) ?? local : local
+}
+
+async function cloudExportDossier(entry: CampaignEntry, owner: string | null) {
+  const dossier = normalizeDossier(cloudDossier.value)
+  if (canEditCloud.value && entry.is_npc && owner && entry.owner_id === owner) {
+    return (await loadGmDossier(entry.id, owner)) ?? dossier
+  }
+  return dossier
+}
+
 async function exportLocalCharacter(sheet: Character) {
   const owner = accountId.value
   const gm = gmUserId.value
   const snapshot = snapshotCharacterJsonFields(sheet)
   try {
-    const local = localDossierFor(snapshot.name, owner ?? 'offline')
-    const dossier = owner && gm === owner ? (await loadGmDossier(getPrivateSheetId(snapshot.name), owner)) ?? local : local
+    const dossier = await localExportDossier(snapshot.name, owner, gm)
     if (accountId.value === owner && gmUserId.value === gm) downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, dossier))
   } catch {
     notifyCloud('Could not export the JSON with its Dossier. Please retry so the file does not leave it out.', true)
@@ -421,11 +434,10 @@ async function exportActiveCharacter() {
   }
   const owner = accountId.value
   const snapshot = snapshotCharacterJsonFields(store.asCharacter)
-  const dossier = normalizeDossier(cloudDossier.value)
   try {
-    const savedNpcDossier = canEditCloud.value && entry.is_npc && owner && entry.owner_id === owner ? await loadGmDossier(entry.id, owner) : null
+    const dossier = await cloudExportDossier(entry, owner)
     if (characterExportToken() === exportToken) {
-      downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, savedNpcDossier ?? dossier))
+      downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, dossier))
     }
   } catch {
     notifyCloud('Could not export the JSON with its Dossier. Please retry so the file does not leave it out.', true)
@@ -595,15 +607,28 @@ const npcTab = ref('detailed')
 
 // Invalidate pending downloads when the account, sheet, or permission changes.
 let exportGeneration = 0
-watch([accountId, canDownloadCharacter, utilityMode, () => cloudEntry.value?.id, () => store.characterName],
+watch([accountId, isCampaignGm, canDownloadCharacter, showLocalDossier, utilityMode, () => cloudEntry.value?.id, () => store.characterName],
   () => { exportGeneration++ }, { flush: 'sync' })
 
 function characterExportToken(): number | null {
   return canDownloadCharacter.value && utilityMode.value === null && store.characterName ? exportGeneration : null
 }
 
+async function appendExportDossier(pdf: Parameters<typeof appendDossierPages>[0], token: number, locale: 'en' | 'fr') {
+  if (characterExportToken() !== token) return
+  const name = store.characterName
+  const owner = accountId.value
+  const entry = cloudEntry.value
+  const dossier = entry ? await cloudExportDossier(entry, owner)
+    : showLocalDossier.value ? await localExportDossier(name, owner, gmUserId.value) : null
+  if (dossier && characterExportToken() === token) {
+    await appendDossierPages(pdf, name, dossier, field => i18n.t(`messages.privateSheet.${field}`, {}, { locale }))
+  }
+}
+
 // The standalone PDF script uses this for its buttons and async download handlers.
 ;(window as any).__characterExportToken = characterExportToken
+;(window as any).__appendExportDossier = appendExportDossier
 ;(window as any).__currentTab = tab
 
 const setUtilityMode = (mode: UtilityMode) => {

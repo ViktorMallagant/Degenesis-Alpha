@@ -75,3 +75,39 @@ export function formatSheetSelection(text: string, start: number, end: number, s
   return { text: text.slice(0, lineStart) + replacement + text.slice(lineEnd),
     start: start === end ? caret : lineStart, end: caret }
 }
+
+export type SheetInline = string | { emphasis: 'bold' | 'italic'; content: SheetInline[] }
+
+export function parseSheetInline(text: string): SheetInline[] {
+  const root: SheetInline[] = []
+  const frames: { marker: string; content: SheetInline[] }[] = []
+  const current = () => frames[frames.length - 1]?.content ?? root
+  let cursor = 0
+  for (const match of text.matchAll(/\\([\\*_#.-])|(\*\*|_)/g)) {
+    const index = match.index!
+    current().push(text.slice(cursor, index))
+    cursor = index + match[0].length
+    if (match[1]) {
+      current().push(match[1])
+      continue
+    }
+    const marker = match[2]
+    const frame = frames[frames.length - 1]
+    if (frame?.marker === marker && index > 0 && /\S/.test(text[index - 1])) {
+      frames.pop()
+      current().push({ emphasis: marker === '**' ? 'bold' : 'italic', content: frame.content })
+    } else if (index + marker.length < text.length && /\S/.test(text[index + marker.length]) &&
+               !frames.some(open => open.marker === marker)) {
+      frames.push({ marker, content: [] })
+    } else {
+      current().push(marker)
+    }
+  }
+  current().push(text.slice(cursor))
+  while (frames.length) {
+    const frame = frames.pop()!
+    current().push(frame.marker)
+    for (const part of frame.content) current().push(part)
+  }
+  return root
+}

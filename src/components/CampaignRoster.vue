@@ -28,7 +28,8 @@
         <p v-if="!visible.length" class="text-body-2 mb-4">No cloud characters match these filters.</p>
         <div v-else class="roster-grid">
           <v-card v-for="row in visible" :key="row.id" class="roster-card" variant="flat">
-            <RosterPortrait :entry="row" :disabled="working" @open="emit('open', row)" />
+            <RosterPortrait :entry="row" :disabled="working" :can-crop="gm && row.owner_id !== null"
+              @open="emit('open', row)" @crop="beginCrop(row)" />
             <v-card-text class="text-center pa-3">
               <h2 class="roster-name">{{ row.character_name }}</h2>
               <div class="text-body-2 mb-2">{{ cultLabel(row.cult) }}</div>
@@ -54,6 +55,9 @@
         </div>
       </template>
     </div>
+
+    <ImageCropperDialog v-if="cropTarget && gm" :model-value="true" :src="cropSource"
+      @update:model-value="open => { if (!open) cropTarget = null }" @crop="saveCrop" />
 
     <v-dialog v-if="gm" :model-value="!!managed" max-width="520" @update:model-value="toggleManageDialog">
       <v-card v-if="managed">
@@ -108,10 +112,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ImageCropperDialog from './ImageCropperDialog.vue'
 import RosterPortrait from './RosterPortrait.vue'
 import {
-  CampaignConflict, campaignStatusLabels, deleteCampaignCharacter, isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs,
-  setNpcLink, updateCampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
+  CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, deleteCampaignCharacter, getCampaignCharacter,
+  isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs, setNpcLink, updateCampaignCardPortrait,
+  updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
 } from '@/store/campaignRoster'
 
 const props = defineProps<{ accountId: string; gm: boolean }>()
@@ -131,6 +137,11 @@ const associatedPc = ref<string | null>(null)
 const manageId = ref<string | null>(null)
 const approvalTarget = ref<CampaignEntry | null>(null)
 const deletionTarget = ref<CampaignEntry | null>(null)
+const cropTarget = ref<CampaignCharacter | null>(null)
+const cropSource = computed(() => {
+  const sheet = cropTarget.value?.sheet
+  return sheet?.portraitOriginal ?? sheet?.portrait ?? sheet?.portraitFiche ?? ''
+})
 const managed = computed(() => entries.value.find(row => row.id === manageId.value))
 function toggleManageDialog(open: boolean) {
   if (!open) manageId.value = null
@@ -195,10 +206,37 @@ async function action(run: () => Promise<void>, message: string) {
     if (current === generation) await refresh()
   } catch (err) {
     if (current === generation) error.value = err instanceof CampaignConflict
-      ? 'This sheet changed since you opened the roster. Refresh it before trying again.' : message
+      ? 'This sheet changed since you opened the roster. Refresh it before trying again.'
+      : err instanceof CampaignSheetTooLarge ? 'The sheet is too large for cloud storage. Try a smaller portrait.' : message
   } finally {
     working.value = false
   }
+}
+
+async function beginCrop(row: CampaignEntry) {
+  if (!props.gm || !row.owner_id || working.value) return
+  const current = generation
+  working.value = true
+  error.value = ''
+  try {
+    const target = await getCampaignCharacter(row.id)
+    if (generation !== current) return
+    if (!target || !(target.sheet.portraitOriginal || target.sheet.portrait || target.sheet.portraitFiche)) {
+      throw new Error('Card portrait is unavailable')
+    }
+    cropTarget.value = target
+  } catch {
+    if (generation === current) error.value = 'Could not open the card portrait.'
+  } finally {
+    working.value = false
+  }
+}
+
+function saveCrop(image: string) {
+  const target = cropTarget.value
+  if (!target) return
+  cropTarget.value = null
+  return action(async () => { await updateCampaignCardPortrait(target, image) }, 'Could not save the card portrait.')
 }
 
 const review = (row: CampaignEntry, review_status: ReviewStatus) => action(async () => {
@@ -268,6 +306,7 @@ watch(() => [props.accountId, props.gm], () => {
   manageId.value = null
   approvalTarget.value = null
   deletionTarget.value = null
+  cropTarget.value = null
   notice.value = ''
   void refresh()
 }, { immediate: true })

@@ -7,44 +7,14 @@
 
 <script setup lang="ts">
 import { computed, defineComponent, h, type VNode } from 'vue'
-import { blockPrefix, decodeSheetText } from '@/util/sheetFormatting'
+import { blockPrefix, decodeSheetText, parseSheetInline, type SheetInline } from '@/util/sheetFormatting'
 
 const props = defineProps<{ value: string }>()
 const source = computed(() => decodeSheetText(props.value))
 
-// Use fixed elements and Vue text nodes so the source can never introduce HTML.
-function inline(text: string): (string | VNode)[] {
-  const root: (string | VNode)[] = []
-  const frames: { marker: string; content: (string | VNode)[] }[] = []
-  const current = () => frames[frames.length - 1]?.content ?? root
-  let cursor = 0
-  for (const match of text.matchAll(/\\([\\*_#.-])|(\*\*|_)/g)) {
-    const index = match.index!
-    current().push(text.slice(cursor, index))
-    cursor = index + match[0].length
-    if (match[1]) {
-      current().push(match[1])
-      continue
-    }
-    const marker = match[2]
-    const frame = frames[frames.length - 1]
-    if (frame?.marker === marker && index > 0 && /\S/.test(text[index - 1])) {
-      frames.pop()
-      current().push(h(marker === '**' ? 'strong' : 'em', frame.content))
-    } else if (index + marker.length < text.length && /\S/.test(text[index + marker.length]) &&
-               !frames.some(open => open.marker === marker)) {
-      frames.push({ marker, content: [] })
-    } else {
-      current().push(marker)
-    }
-  }
-  current().push(text.slice(cursor))
-  while (frames.length) {
-    const frame = frames.pop()!
-    current().push(frame.marker)
-    for (const part of frame.content) current().push(part)
-  }
-  return root
+function inline(parts: SheetInline[]): (string | VNode)[] {
+  return parts.map(part => typeof part === 'string' ? part
+    : h(part.emphasis === 'bold' ? 'strong' : 'em', inline(part.content)))
 }
 
 const FormattedBlocks = defineComponent({
@@ -71,12 +41,12 @@ const FormattedBlocks = defineComponent({
         if (!prefix) {
           endList()
           if (paragraph.length) paragraph.push('\n')
-          for (const part of inline(line)) paragraph.push(part)
+          for (const part of inline(parseSheetInline(line))) paragraph.push(part)
           continue
         }
         endParagraph()
         const marker = prefix[1]
-        const content = inline(line.slice(prefix[0].length))
+        const content = inline(parseSheetInline(line.slice(prefix[0].length)))
         if (marker.startsWith('#')) {
           endList()
           const tag = marker === '#' ? 'h3' : marker === '##' ? 'h4' : 'h5'

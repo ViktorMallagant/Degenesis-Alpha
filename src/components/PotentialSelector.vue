@@ -30,9 +30,9 @@
           :value="value"
           :max="maxForPotential(value)"
           :count="3"
-          :active="isPublishedSheet || store.editorMode !== EditorMode.HardLimits || store.eligiblePotentials.has(potential)"
-          :ineligible="!isPublishedSheet && store.editorMode === EditorMode.SoftLimits && !store.eligiblePotentials.has(potential)"
-          :missingInfo="!isPublishedSheet && store.editorMode !== EditorMode.Free && !store.eligiblePotentials.has(potential) ? missingConditionsHtml(potential) : ''"
+          :active="isReadOnlyRoster || store.editorMode !== EditorMode.HardLimits || store.eligiblePotentials.has(potential)"
+          :ineligible="!isReadOnlyRoster && store.editorMode === EditorMode.SoftLimits && !store.eligiblePotentials.has(potential)"
+          :missingInfo="!isReadOnlyRoster && store.editorMode !== EditorMode.Free && !store.eligiblePotentials.has(potential) ? missingConditionsHtml(potential) : ''"
           :min="config.pointLimits.potentials.min"
           @change="(v) => store.setPotential(potential, v)"
           :display-max="store.editorMode != EditorMode.Free"
@@ -66,9 +66,9 @@
             :value="value"
             :max="maxForPotential(value)"
             :count="3"
-            :active="isPublishedSheet || store.editorMode !== EditorMode.HardLimits || store.eligiblePotentials.has(potential)"
-            :ineligible="!isPublishedSheet && store.editorMode === EditorMode.SoftLimits && !store.eligiblePotentials.has(potential)"
-            :missingInfo="!isPublishedSheet && store.editorMode !== EditorMode.Free && !store.eligiblePotentials.has(potential) ? missingConditionsHtml(potential) : ''"
+            :active="isReadOnlyRoster || store.editorMode !== EditorMode.HardLimits || store.eligiblePotentials.has(potential)"
+            :ineligible="!isReadOnlyRoster && store.editorMode === EditorMode.SoftLimits && !store.eligiblePotentials.has(potential)"
+            :missingInfo="!isReadOnlyRoster && store.editorMode !== EditorMode.Free && !store.eligiblePotentials.has(potential) ? missingConditionsHtml(potential) : ''"
             :min="config.pointLimits.potentials.min"
             @change="(v) => store.setPotential(potential, v)"
             :display-max="store.editorMode != EditorMode.Free"
@@ -91,7 +91,7 @@ import { cultSpecificPotentials } from '@/config/potentials'
 import { CommonPotentials } from '@/config/potentials/common'
 import { useCharacterStore } from '@/store'
 const store = useCharacterStore()
-const isPublishedSheet = inject<Ref<boolean>>('isPublishedSheet', ref(false))
+const isReadOnlyRoster = inject<Ref<boolean>>('isReadOnlyRoster', ref(false))
 
 const remainingPotentialPoints = computed(() => {
   if (store.editorMode === EditorMode.Free) return Infinity

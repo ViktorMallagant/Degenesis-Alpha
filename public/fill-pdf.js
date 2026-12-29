@@ -324,7 +324,9 @@
     return typeof window.__characterExportToken === "function" ? window.__characterExportToken() : null;
   }
 
-  async function saveFilledPDF(pdf, filename, token) {
+  async function saveFilledPDF(pdf, filename, token, locale) {
+    if (characterExportToken() !== token) return;
+    await window.__appendExportDossier(pdf, token, locale);
     if (characterExportToken() !== token) return;
     var filledBytes = await pdf.save();
     if (characterExportToken() !== token) return;
@@ -473,7 +475,7 @@
       }
     }
 
-    await saveFilledPDF(pdf, (store.characterName || "personnage").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + "_fiche.pdf", token);
+    await saveFilledPDF(pdf, (store.characterName || "personnage").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + "_fiche.pdf", token, "fr");
   }
 
   var WEAPON_CATEGORIES = [
@@ -763,7 +765,7 @@
       }
     }
 
-    await saveFilledPDF(pdf, (store.characterName || "character").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + ".pdf", token);
+    await saveFilledPDF(pdf, (store.characterName || "character").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + ".pdf", token, "en");
   }
 
   function fillInventory_en(form, store) {

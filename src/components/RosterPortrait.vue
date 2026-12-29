@@ -1,20 +1,28 @@
 <template>
-  <button ref="tile" class="roster-portrait" type="button" :disabled="disabled"
-    :aria-label="`Open sheet for ${entry.character_name}`" @click="$emit('open')">
-    <img v-if="portrait" :src="portrait" alt="" decoding="async" @error="portrait = undefined" />
-    <svg v-else viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="35" r="22" />
-      <ellipse cx="50" cy="85" rx="34" ry="28" />
-    </svg>
-  </button>
+  <div class="roster-portrait-card">
+    <button ref="tile" class="roster-portrait" type="button" :disabled="disabled"
+      :aria-label="`Open sheet for ${entry.character_name}`" @click="$emit('open')">
+      <img v-if="portrait" :src="portrait" alt="" decoding="async" @error="portrait = undefined" />
+      <svg v-else viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="35" r="22" />
+        <ellipse cx="50" cy="85" rx="34" ry="28" />
+      </svg>
+    </button>
+    <v-btn v-if="canCrop && portrait" class="roster-crop" type="button" size="small"
+      variant="flat" color="grey-darken-4" :disabled="disabled" :prepend-icon="mdiCrop"
+      :aria-label="`Crop card portrait for ${entry.character_name}`" @click="$emit('crop')">
+      Crop
+    </v-btn>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { mdiCrop } from '@mdi/js'
 import { loadCampaignPortrait, type CampaignEntry } from '@/store/campaignRoster'
 
-const props = defineProps<{ entry: CampaignEntry; disabled: boolean }>()
-defineEmits<{ (e: 'open'): void }>()
+const props = defineProps<{ entry: CampaignEntry; disabled: boolean; canCrop: boolean }>()
+defineEmits<{ (e: 'open'): void; (e: 'crop'): void }>()
 const tile = ref<HTMLButtonElement>()
 const portrait = ref<string>()
 let observer: IntersectionObserver | undefined
@@ -54,6 +62,8 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 </script>
 
 <style scoped>
+.roster-portrait-card { position: relative; }
+.roster-crop { position: absolute; right: 8px; bottom: 8px; }
 .roster-portrait {
   display: grid;
   place-items: center;

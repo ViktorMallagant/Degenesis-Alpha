@@ -683,7 +683,6 @@ const appStore = useApplicationStore()
 const i18n = useI18n()
 const isSharedView = inject<Ref<boolean>>('isSharedView', ref(false))
 const isCloudCharacter = inject<Ref<boolean>>('isCloudCharacter', ref(false))
-const isPublishedSheet = inject<Ref<boolean>>('isPublishedSheet', ref(false))
 const musicPlayer = useMusicPlayer()
 
 const pluralSuffix = (count: number): string => {
@@ -722,8 +721,8 @@ const shareCharacter = async () => {
 }
 
 const sharedViewViolations = computed((): string[] => {
-  // Player-facing projections are for reference, not for auditing a build.
-  if (!isSharedView.value || isPublishedSheet.value) return []
+  // A read-only roster sheet shows the build as saved by the campaign.
+  if (!isSharedView.value || isCloudCharacter.value) return []
   if (store.editorMode === EditorMode.Free) return []
   const t = i18n.t.bind(i18n)
   const violations: string[] = []

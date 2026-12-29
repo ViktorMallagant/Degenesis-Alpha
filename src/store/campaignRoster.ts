@@ -83,7 +83,7 @@ export async function getCampaignCharacter(id: string, published = false): Promi
       .select(`${columns},pc_player_facing,sheet,roster_dossier`).eq('id', id).maybeSingle()
     if (error) throw error
     if (!data) return null
-    return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: normalizeDossier(data.roster_dossier),
+    return { ...data, sheet: normalizeCloudSheet(data.sheet, true), dossier: normalizeDossier(data.roster_dossier),
       rosterDossierSaved: dossierFields.some(field => typeof data.roster_dossier?.[field] === 'string') }
   }
   const { data, error } = await client().from('campaign_player_npcs')
@@ -121,11 +121,21 @@ export async function updateCampaignCharacter(
     pc_player_facing?: boolean; roster_dossier?: Dossier } & Partial<Record<NpcTab, boolean>>
 ): Promise<CampaignEntry> {
   const { data, error } = await client().from('campaign_characters')
-    .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet) } : patch)
+    .update(patch.sheet ? { ...patch, sheet: prepareCloudSheet(patch.sheet, true) } : patch)
     .eq('id', entry.id).eq('revision', entry.revision).select(`${columns},pc_player_facing`).maybeSingle()
   if (error) throw error
   if (!data) throw new CampaignConflict('The cloud record changed or is no longer available')
   return data
+}
+
+export function updateCampaignCardPortrait(entry: CampaignCharacter, image: string): Promise<CampaignEntry> {
+  const { sheet } = entry
+  const portrait = safePortrait(image)
+  const portraitOriginal = sheet.portraitOriginal ?? sheet.portrait ?? sheet.portraitFiche
+  if (!entry.owner_id || !portrait || !portraitOriginal) throw new Error('Card portrait is unavailable')
+  return updateCampaignCharacter(entry, {
+    sheet: { ...sheet, portrait, portraitOriginal, portraitFiche: sheet.portraitFiche ?? portraitOriginal }
+  })
 }
 
 export async function deleteCampaignCharacter(entry: CampaignEntry): Promise<void> {
@@ -165,7 +175,7 @@ function scores(value: unknown): [string, number][] {
 
 // Cloud payloads are untrusted. Copy only the supported character fields, never arbitrary
 // properties, private tab text, or image URLs pointing to third-party sites.
-export function normalizeCloudSheet(value: unknown): Character {
+export function normalizeCloudSheet(value: unknown, includeOriginal = false): Character {
   const v = record(value)
   if (v.storageVersion !== 'v1' || !text(v.name).trim()) throw new Error('Invalid character sheet')
   const other = record(v.other)
@@ -179,6 +189,7 @@ export function normalizeCloudSheet(value: unknown): Character {
     age: text(v.age), gender: text(v.gender), height: text(v.height), weight: text(v.weight), experience: text(v.experience),
     editorMode: fields(v.editorMode, ['hardLimits', 'softLimits', 'free']) as Character['editorMode'],
     portrait: safePortrait(v.portrait), portraitFiche: safePortrait(v.portraitFiche),
+    ...(includeOriginal ? { portraitOriginal: safePortrait(v.portraitOriginal) } : {}),
     inventory: Array.isArray(v.inventory) ? v.inventory.map(record).filter(item => typeof item.itemId === 'string')
       .map(item => ({ itemId: text(item.itemId), purchasedWithResources: item.purchasedWithResources === true,
         decrementedResources: item.decrementedResources === true, level: finite(item.level),
@@ -210,8 +221,8 @@ export function normalizeCloudSheet(value: unknown): Character {
   }
 }
 
-function prepareCloudSheet(value: Character): Character {
-  const sheet = normalizeCloudSheet(value)
+function prepareCloudSheet(value: Character, includeOriginal = false): Character {
+  const sheet = normalizeCloudSheet(value, includeOriginal)
   if (new TextEncoder().encode(JSON.stringify(sheet)).length > 2_000_000) throw new CampaignSheetTooLarge()
   return sheet
 }

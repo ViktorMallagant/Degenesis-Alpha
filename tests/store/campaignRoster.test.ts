@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { useCharacterStore } from '@/store'
-import { CampaignConflict, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
+import { CampaignConflict, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCardPortrait, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
 
 vi.mock('@/auth/supabase', () => ({ supabase: { from: vi.fn() } }))
 import { supabase } from '@/auth/supabase'
@@ -75,5 +75,28 @@ describe('campaign character data', () => {
     vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
     await expect(updateCampaignCharacter(row, { review_status: 'approved' })).rejects.toBeInstanceOf(CampaignConflict)
     expect(request.eq.mock.calls).toEqual([['id', row.id], ['revision', row.revision]])
+  })
+
+  it.each([undefined, 'data:image/png;base64,BBBB'])('retains the sheet portrait when cropping a card (%s)', async alternate => {
+    const original = 'data:image/png;base64,AAAA'
+    const cropped = 'data:image/jpeg;base64,CCCC'
+    const recropped = 'data:image/jpeg;base64,DDDD'
+    const row: CampaignEntry = { id: 'character-id', owner_id: 'owner', character_name: 'Ori', cult: null,
+      is_npc: true, player_facing: true, review_status: 'draft', revision: 2, updated_at: 'now' }
+    const request = { update: vi.fn((_patch: { sheet: unknown }) => request), select: vi.fn(() => request),
+      eq: vi.fn(() => request), maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }) }
+    vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+    const initial = normalizeCloudSheet({ ...sample, portrait: original, portraitFiche: alternate })
+
+    await updateCampaignCardPortrait({ ...row, sheet: initial }, cropped)
+    const sheet = request.update.mock.lastCall![0].sheet
+    expect(sheet).toMatchObject({ portrait: cropped, portraitOriginal: original, portraitFiche: alternate ?? original })
+    expect(request.eq.mock.calls).toEqual([['id', row.id], ['revision', row.revision]])
+
+    await updateCampaignCardPortrait({ ...row, revision: 3, sheet: normalizeCloudSheet(sheet, true) }, recropped)
+    expect(request.update).toHaveBeenLastCalledWith({ sheet: expect.objectContaining({
+      portrait: recropped, portraitOriginal: original, portraitFiche: alternate ?? original
+    }) })
+    expect(normalizeCloudSheet(sheet)).not.toHaveProperty('portraitOriginal')
   })
 })
