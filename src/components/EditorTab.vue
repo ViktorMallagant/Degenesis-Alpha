@@ -34,7 +34,7 @@
         {{ $t('messages.shareCharacter') }}
         <v-icon :icon="mdiShareVariant" />
       </v-btn>
-      <v-btn @click="emit('exportCharacter')" stacked v-if="!isSharedView">
+      <v-btn @click="emit('exportCharacter')" stacked v-if="canDownloadCharacter && (!isSharedView || isCloudCharacter)">
         {{ $t('messages.exportCharacter') }}
         <v-icon :icon="mdiExport" />
       </v-btn>
@@ -381,7 +381,7 @@
                         <v-btn v-if="store.portrait && !isSharedView" size="small" @click="openCropExisting">
                           <v-icon size="14" class="mr-1" :icon="mdiCrop"></v-icon>{{ $t('messages.editPortrait') }}
                         </v-btn>
-                        <v-btn v-if="store.portrait" size="small" @click="downloadPortrait">{{ $t('messages.downloadPortrait') }}</v-btn>
+                        <v-btn v-if="canDownloadCharacter && store.portrait" size="small" @click="downloadPortrait">{{ $t('messages.downloadPortrait') }}</v-btn>
                         <v-btn v-if="store.portrait && !isSharedView" size="small" @click="store.portrait = ''; store.portraitOriginal = ''; store.portraitFiche = ''">{{ $t('messages.deletePortrait') }}</v-btn>
                       </div>
                       <ImageCropperDialog
@@ -677,6 +677,7 @@ import CCCSelector from './CCCSelector.vue'
 import ImageCropperDialog from './ImageCropperDialog.vue'
 
 const store = useCharacterStore()
+const props = defineProps<{ canDownloadCharacter: boolean }>()
 const emit = defineEmits<{ (e: 'exportCharacter'): void }>()
 const appStore = useApplicationStore()
 const i18n = useI18n()
@@ -774,6 +775,7 @@ const cropSrc = ref('')
 const triggerPortraitUpload = () => { if (!isSharedView.value) portraitInput.value?.click() }
 
 const downloadPortrait = () => {
+  if (!props.canDownloadCharacter || !store.portrait) return
   const a = document.createElement('a')
   a.href = store.portraitOriginal || store.portrait
   a.download = `${store.characterName || 'portrait'}.png`

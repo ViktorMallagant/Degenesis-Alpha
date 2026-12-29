@@ -227,7 +227,7 @@
       </v-tabs>
       <v-window v-model="tab">
         <v-window-item value="edit">
-          <Editor @export-character="exportActiveCharacter" />
+          <Editor :can-download-character="canDownloadCharacter" @export-character="exportActiveCharacter" />
         </v-window-item>
         <v-window-item v-if="!publishedView || cloudEntry?.show_inventory" value="sheet">
           <div class="bg-grey-lighten-3">
@@ -370,6 +370,11 @@ const cloudMessageVisible = ref(false)
 const cloudMessage = ref('')
 const cloudMessageError = ref(false)
 const canEditCloud = computed(() => !!cloudEntry.value && isCampaignGm.value && !publishedView.value)
+const canDownloadCharacter = computed(() => {
+  const entry = cloudEntry.value
+  if (!entry) return true
+  return !!accountId.value && (canEditCloud.value || (!entry.is_npc && entry.owner_id === accountId.value))
+})
 const canSubmitSavedDraft = computed(() => !!accountId.value && cloudEntry.value?.owner_id === accountId.value &&
   !cloudEntry.value.is_npc && cloudEntry.value.review_status === 'draft')
 const cloudDirty = computed(() => canEditCloud.value && (JSON.stringify(store.asCharacter) !== cloudBaseline.value ||
@@ -406,16 +411,19 @@ async function exportLocalCharacter(sheet: Character) {
 }
 
 async function exportActiveCharacter() {
-  if (isSharedView.value) return
+  const exportToken = characterExportToken()
+  if (exportToken === null) return
   const entry = cloudEntry.value
-  if (!entry) return exportLocalCharacter(store.asCharacter)
-  if (!canEditCloud.value) return
+  if (!entry) {
+    if (!isSharedView.value) await exportLocalCharacter(store.asCharacter)
+    return
+  }
   const owner = accountId.value
   const snapshot = snapshotCharacterJsonFields(store.asCharacter)
   const dossier = normalizeDossier(cloudDossier.value)
   try {
-    const savedNpcDossier = entry.is_npc && owner && entry.owner_id === owner ? await loadGmDossier(entry.id, owner) : null
-    if (accountId.value === owner && canEditCloud.value && cloudEntry.value?.id === entry.id) {
+    const savedNpcDossier = canEditCloud.value && entry.is_npc && owner && entry.owner_id === owner ? await loadGmDossier(entry.id, owner) : null
+    if (characterExportToken() === exportToken) {
       downloadCharacterJson(snapshot.name, serializeCharacterJson(snapshot, savedNpcDossier ?? dossier))
     }
   } catch {
@@ -540,7 +548,6 @@ setInterval(() => {
     navGlitch.value = false
   }, 600)
 }, 60000)
-;(window as any).__currentTab = tab
 provide('currentTab', tab)
 
 // persist state whenever it changes
@@ -585,6 +592,19 @@ const nameGeneratorMode = computed(() => utilityMode.value === 'name')
 const campaignRosterMode = computed(() => utilityMode.value === 'campaign')
 const npcTab = ref('detailed')
 
+// Invalidate pending downloads when the account, sheet, or permission changes.
+let exportGeneration = 0
+watch([accountId, canDownloadCharacter, utilityMode, () => cloudEntry.value?.id, () => store.characterName],
+  () => { exportGeneration++ }, { flush: 'sync' })
+
+function characterExportToken(): number | null {
+  return canDownloadCharacter.value && utilityMode.value === null && store.characterName ? exportGeneration : null
+}
+
+// The standalone PDF script uses this for its buttons and async download handlers.
+;(window as any).__characterExportToken = characterExportToken
+;(window as any).__currentTab = tab
+
 const setUtilityMode = (mode: UtilityMode) => {
   utilityMode.value = mode
 }
@@ -627,7 +647,8 @@ const cloudError = (error: unknown) => error instanceof CampaignConflict
 
 async function rosterDossierFor(entry: CampaignCharacter, user: string): Promise<Dossier | undefined> {
   if (!entry.is_npc && !entry.rosterDossierSaved && entry.owner_id === user && gmUserId.value === user) {
-    return (await loadGmDossier(entry.id, user)) ?? entry.dossier
+    const gmDossier = await loadGmDossier(entry.id, user)
+    if (gmUserId.value === user) return gmDossier ?? entry.dossier
   }
   return entry.dossier
 }
@@ -739,7 +760,7 @@ watch(accountId, (user) => {
 }, { flush: 'sync' })
 
 watch(isCampaignGm, (gm) => {
-  if (!gm && cloudEntry.value && !publishedView.value && (cloudEntry.value.is_npc || cloudEntry.value.owner_id !== accountId.value)) {
+  if (!gm && cloudEntry.value && !publishedView.value) {
     clearCloud()
     if (accountId.value) setUtilityMode('campaign')
   }
@@ -756,10 +777,6 @@ function warnAboutCloudChanges(event: BeforeUnloadEvent) {
 }
 onMounted(() => window.addEventListener('beforeunload', warnAboutCloudChanges))
 onUnmounted(() => window.removeEventListener('beforeunload', warnAboutCloudChanges))
-
-;(window as any).__charactersGalleryMode = charactersGalleryMode
-;(window as any).__npcGeneratorMode = npcGeneratorMode
-;(window as any).__nameGeneratorMode = nameGeneratorMode
 
 const openNpcGenerator = () => {
   if (!canLeaveCloud()) return

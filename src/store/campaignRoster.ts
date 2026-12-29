@@ -60,10 +60,14 @@ async function listEntries(table: 'campaign_characters' | 'campaign_player_npcs'
 }
 
 export async function loadCampaignPortrait(entry: CampaignEntry): Promise<string | undefined> {
-  const { data, error } = await client().from(entry.is_npc && entry.owner_id === null ? 'campaign_player_npcs' : 'campaign_characters')
+  // Published PCs and NPCs both have redacted ownership and use the same view as their sheets.
+  const published = entry.owner_id === null
+  const { data, error } = await client().from(published ? 'campaign_player_npcs' : 'campaign_characters')
     .select('portrait:sheet->>portrait,alternate:sheet->>portraitFiche').eq('id', entry.id).maybeSingle()
   if (error) throw error
-  return safePortrait(data?.portrait) ?? safePortrait(data?.alternate)
+  const portrait = safePortrait(data?.portrait)
+  const sheetPortrait = safePortrait(data?.alternate)
+  return published ? sheetPortrait ?? portrait : portrait ?? sheetPortrait
 }
 
 export async function listCampaignEntries(gm: boolean): Promise<CampaignEntry[]> {

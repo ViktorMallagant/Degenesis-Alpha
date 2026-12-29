@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { useCharacterStore } from '@/store'
-import { CampaignConflict, normalizeCloudSheet, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
+import { CampaignConflict, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
 
 vi.mock('@/auth/supabase', () => ({ supabase: { from: vi.fn() } }))
 import { supabase } from '@/auth/supabase'
@@ -36,6 +36,32 @@ describe('campaign character data', () => {
     expect(sheet.legacyChoices?.gifted.skills).toEqual(['primal'])
     expect(sheet.portrait).toBeUndefined()
     expect(sheet.portraitFiche).toBeUndefined()
+  })
+
+  it.each([
+    { owner: 'player', npc: false, source: 'campaign_characters', useSheetCrop: false },
+    { owner: 'gm', npc: true, source: 'campaign_characters', useSheetCrop: false },
+    { owner: null, npc: false, source: 'campaign_player_npcs', useSheetCrop: true },
+    { owner: null, npc: true, source: 'campaign_player_npcs', useSheetCrop: true }
+  ])('loads $source portrait (owner $owner, NPC $npc)', async ({ owner, npc, source, useSheetCrop }) => {
+    const portrait = 'data:image/png;base64,AAAA'
+    const alternate = 'data:image/png;base64,BBBB'
+    const row: CampaignEntry = { id: 'character-id', owner_id: owner, character_name: 'Ori', cult: null,
+      is_npc: npc, player_facing: npc, review_status: 'approved', revision: 2, updated_at: 'now' }
+    const from = vi.mocked(supabase!.from)
+    from.mockClear()
+    const request = { select: vi.fn(() => request), eq: vi.fn(() => request),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { portrait, alternate }, error: null }) }
+    from.mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+
+    await expect(loadCampaignPortrait(row)).resolves.toBe(useSheetCrop ? alternate : portrait)
+    expect(from.mock.calls).toEqual([[source]])
+    expect(request.select).toHaveBeenCalledWith('portrait:sheet->>portrait,alternate:sheet->>portraitFiche')
+    expect(request.eq).toHaveBeenCalledWith('id', row.id)
+
+    request.maybeSingle.mockResolvedValue({ data: null, error: null })
+    await expect(loadCampaignPortrait(row)).resolves.toBeUndefined()
+    expect(from.mock.calls).toEqual([[source], [source]])
   })
 
   it('refuses to silently overwrite a newer cloud revision', async () => {

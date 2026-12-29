@@ -320,7 +320,28 @@
     } catch (e) {}
   }
 
+  function characterExportToken() {
+    return typeof window.__characterExportToken === "function" ? window.__characterExportToken() : null;
+  }
+
+  async function saveFilledPDF(pdf, filename, token) {
+    if (characterExportToken() !== token) return;
+    var filledBytes = await pdf.save();
+    if (characterExportToken() !== token) return;
+    var blob = new Blob([filledBytes], { type: "application/pdf" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   async function downloadFilledPDF() {
+    var token = characterExportToken();
+    if (token === null) return;
     var store = window.__charStore;
     var i18n = window.__i18n;
 
@@ -339,6 +360,7 @@
     pdfUrl += (pdfUrl.indexOf("?") === -1 ? "?" : "&") + "v=2";
     var pdfBytes = await fetch(pdfUrl).then(function (r) { return r.arrayBuffer(); });
     var pdf = await PDFLib.PDFDocument.load(pdfBytes);
+    if (characterExportToken() !== token) return;
     var form = pdf.getForm();
 
     safeSetText(form, "NOM", store.characterName || "");
@@ -451,16 +473,7 @@
       }
     }
 
-    var filledBytes = await pdf.save();
-    var blob = new Blob([filledBytes], { type: "application/pdf" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = (store.characterName || "personnage").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + "_fiche.pdf";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    await saveFilledPDF(pdf, (store.characterName || "personnage").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + "_fiche.pdf", token);
   }
 
   var WEAPON_CATEGORIES = [
@@ -629,6 +642,8 @@
   };
 
   async function downloadFilledPDF_en() {
+    var token = characterExportToken();
+    if (token === null) return;
     var store = window.__charStore;
     var i18n = window.__i18n;
 
@@ -647,6 +662,7 @@
     pdfUrl += (pdfUrl.indexOf("?") === -1 ? "?" : "&") + "v=2";
     var pdfBytes = await fetch(pdfUrl).then(function (r) { return r.arrayBuffer(); });
     var pdf = await PDFLib.PDFDocument.load(pdfBytes);
+    if (characterExportToken() !== token) return;
     var form = pdf.getForm();
 
     safeSetText(form, "Name", store.characterName || "");
@@ -747,16 +763,7 @@
       }
     }
 
-    var filledBytes = await pdf.save();
-    var blob = new Blob([filledBytes], { type: "application/pdf" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = (store.characterName || "character").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + ".pdf";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    await saveFilledPDF(pdf, (store.characterName || "character").replace(/[^a-zA-Z0-9À-ɏ\s\-]/g, "") + ".pdf", token);
   }
 
   function fillInventory_en(form, store) {
@@ -880,14 +887,9 @@
     var btnFR = createButtonFR();
     var btnEN = createButtonEN();
     setInterval(function () {
-      var s = window.__charStore;
       var locale = localStorage.getItem("locale");
-      var hasName = s && s.characterName && s.characterName.length > 0;
       var onInventoryTab = window.__currentTab && window.__currentTab.value === "sheet";
-      var inGallery = window.__charactersGalleryMode && window.__charactersGalleryMode.value;
-      var inNpc = window.__npcGeneratorMode && window.__npcGeneratorMode.value;
-      var inNameGen = window.__nameGeneratorMode && window.__nameGeneratorMode.value;
-      var show = hasName && !onInventoryTab && !inGallery && !inNpc && !inNameGen;
+      var show = characterExportToken() !== null && !onInventoryTab;
       btnFR.style.display = (show && (locale === "fr" || locale === null)) ? "block" : "none";
       btnEN.style.display = (show && locale === "en") ? "block" : "none";
     }, 500);
