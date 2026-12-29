@@ -15,15 +15,13 @@
       <v-btn variant="text" @click="load">{{ $t('messages.privateSheet.retry') }}</v-btn>
     </v-alert>
     <v-form v-else @submit.prevent="save">
-      <v-textarea
+      <SheetTextEditor
         v-for="field in fields"
         :key="field"
         v-model="content[field]"
         :label="$t(`messages.privateSheet.${field}`)"
         :rows="kind === 'gm-notes' ? 12 : 5"
         :readonly="saving"
-        autocomplete="off"
-        variant="outlined"
       />
       <v-btn type="submit" :disabled="!dirty" :loading="saving" color="primary">
         {{ $t('messages.saveCharacter') }}
@@ -43,6 +41,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { supabase } from '@/auth/supabase'
 import { getPrivateSheetId } from '@/store/privateSheetLink'
+import SheetTextEditor from './SheetTextEditor.vue'
 
 const props = defineProps<{
   kind: 'dossier' | 'gm-notes'

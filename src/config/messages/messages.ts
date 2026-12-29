@@ -60,6 +60,7 @@ export const messages = {
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'Spielleitungsnotizen',
       physicalDescription: 'Aussehen', personality: 'Persönlichkeit', biography: 'Biografie',
+      format: { bold: 'Fett', italic: 'Kursiv', heading: 'Überschrift', bullets: 'Aufzählung', numbered: 'Nummerierte Liste', preview: 'Vorschau' },
       notes: 'Spielleitungsnotizen', help: 'Nur für die Spielleitung. Nicht in Freigaben oder Exporten enthalten.',
       loading: 'Privaten Bogen laden', retry: 'Erneut versuchen',
       loadFailed: 'Der private Bogen konnte nicht geladen werden.',
@@ -331,6 +332,7 @@ export const messages = {
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'GM Notes',
       physicalDescription: 'Physical Description', personality: 'Personality', biography: 'Biography',
+      format: { bold: 'Bold', italic: 'Italic', heading: 'Heading', bullets: 'Bulleted list', numbered: 'Numbered list', preview: 'Preview' },
       notes: 'GM Notes', help: 'GM only. Not included in shared links or exports.',
       loading: 'Loading private sheet', retry: 'Retry',
       loadFailed: 'The private sheet could not be loaded.',
@@ -601,6 +603,7 @@ export const messages = {
     privateSheet: {
       dossier: 'Dossier', 'gm-notes': 'Notes du MJ',
       physicalDescription: 'Description physique', personality: 'Personnalité', biography: 'Biographie',
+      format: { bold: 'Gras', italic: 'Italique', heading: 'Titre', bullets: 'Liste à puces', numbered: 'Liste numérotée', preview: 'Aperçu' },
       notes: 'Notes du MJ', help: 'Réservé au MJ. Non inclus dans les liens de partage ou les exports.',
       loading: 'Chargement de la fiche privée', retry: 'Réessayer',
       loadFailed: 'Impossible de charger la fiche privée.',

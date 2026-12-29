@@ -3,13 +3,15 @@ import { createPinia, setActivePinia } from 'pinia'
 import { parseCharacterJson, serializeCharacterJson } from '@/util/characterJson'
 import { loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
 import { useCharacterStore } from '@/store'
+import { encodeSheetText } from '@/util/sheetFormatting'
 
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
 })
 
-const dossier = { physicalDescription: 'Gray coat', personality: 'Reserved', biography: 'Grew up in Justitian' }
+const dossier = { physicalDescription: 'Gray coat', personality: 'Reserved',
+  biography: encodeSheetText('# Justitian\n\n- Grew up in **Stukov**', true) }
 
 test('JSON handoff restores the three Dossier fields under the receiving account', () => {
   const store = useCharacterStore()
@@ -30,8 +32,9 @@ test('JSON handoff restores the three Dossier fields under the receiving account
 test('JSON preserves old sheets and does not export private notes or cloud metadata', () => {
   const store = useCharacterStore()
   store.setCharacterName('Legacy Character')
-  const withMetadata = { ...store.asCharacter, owner_id: 'private owner', gmNotes: 'private content',
-    portraitOriginal: 'data:image/png;base64,AAA', dossier: { ...dossier, notes: 'private content' } }
+  const gmNotes = encodeSheetText('# Private content', true)
+  const withMetadata = { ...store.asCharacter, owner_id: 'private owner', gmNotes,
+    portraitOriginal: 'data:image/png;base64,AAA', dossier: { ...dossier, notes: gmNotes } }
   const imported = parseCharacterJson(JSON.stringify(withMetadata))
   const exported = JSON.parse(serializeCharacterJson(withMetadata, withMetadata.dossier))
   expect(exported.dossier).toEqual(dossier)
