@@ -64,6 +64,19 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 <style scoped>
 .roster-portrait-card { position: relative; }
 .roster-crop { position: absolute; right: 8px; bottom: 8px; }
+@media (hover: hover) {
+  .roster-crop {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+  }
+  .roster-portrait-card:hover .roster-crop,
+  .roster-portrait:focus-visible + .roster-crop,
+  .roster-crop:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 .roster-portrait {
   display: grid;
   place-items: center;
