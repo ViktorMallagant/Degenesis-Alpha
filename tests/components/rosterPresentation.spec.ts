@@ -1,16 +1,19 @@
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { expect, test, vi } from 'vitest'
 import { ref } from 'vue'
 import { createVuetify } from 'vuetify'
 import EditorTab from '@/components/EditorTab.vue'
+import CampaignRoster from '@/components/CampaignRoster.vue'
 import RosterPortrait from '@/components/RosterPortrait.vue'
 import { i18n } from '@/i18n'
 import { useCharacterStore } from '@/store'
-import { loadCampaignPortrait, normalizeCloudSheet, type CampaignEntry } from '@/store/campaignRoster'
+import { listCampaignEntries, listNpcLinks, loadCampaignPortrait, normalizeCloudSheet, type CampaignEntry } from '@/store/campaignRoster'
 
 vi.mock('@/store/campaignRoster', async () => ({
   ...await vi.importActual<typeof import('@/store/campaignRoster')>('@/store/campaignRoster'),
+  listCampaignEntries: vi.fn(),
+  listNpcLinks: vi.fn(),
   loadCampaignPortrait: vi.fn()
 }))
 
@@ -44,6 +47,49 @@ test('a player’s own read-only roster sheet omits the shared-link Legacy warni
   isCloudCharacter.value = false
   await wrapper.vm.$nextTick()
   expect(wrapper.text()).toContain('"Patron" legacy acquired without meeting the requirements.')
+  wrapper.unmount()
+})
+
+test.each([true, false])('the roster filters independent character statuses (GM: %s)', async (gm) => {
+  const row: CampaignEntry = { id: 'ori', owner_id: 'owner', character_name: 'Ori', cult: null,
+    is_npc: false, player_facing: false, review_status: 'approved', revision: 1, updated_at: 'now' }
+  vi.mocked(listCampaignEntries).mockResolvedValue([
+    row,
+    { ...row, id: 'mia', character_name: 'Mia', is_inactive: true },
+    { ...row, id: 'noa', character_name: 'Noa', is_deceased: true },
+    { ...row, id: 'sam', character_name: 'Sam', is_inactive: true, is_deceased: true }
+  ])
+  vi.mocked(listNpcLinks).mockResolvedValue([])
+  const slot = { template: '<div><slot /></div>' }
+  const wrapper = mount(CampaignRoster, {
+    props: { accountId: 'owner', gm },
+    global: {
+      plugins: [i18n],
+      stubs: { RosterPortrait: true },
+      components: {
+        ...components,
+        VSpacer: empty, VChip: empty, VSwitch: empty, VCard: slot, VCardText: slot,
+        VSelect: {
+          props: ['label', 'items', 'modelValue'],
+          emits: ['update:modelValue'],
+          template: `<select :aria-label="label" :value="modelValue" @change="$emit('update:modelValue', $event.target.value)">
+            <option v-for="item in items" :key="item.value" :value="item.value">{{ item.title }}</option>
+          </select>`
+        }
+      }
+    }
+  })
+  await flushPromises()
+  const names = () => wrapper.findAll('.roster-name').map(name => name.text())
+  const filter = wrapper.get('select[aria-label="Character status"]')
+
+  expect(names()).toEqual(['Ori'])
+  await filter.setValue('is_inactive')
+  expect(names()).toEqual(['Mia', 'Sam'])
+  await filter.setValue('is_deceased')
+  expect(names()).toEqual(['Noa', 'Sam'])
+  await filter.setValue('active')
+  expect(names()).toEqual(['Ori'])
   wrapper.unmount()
 })
 

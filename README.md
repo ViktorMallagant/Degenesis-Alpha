@@ -115,6 +115,7 @@ Once the private GM sheets are working, run the [original roster migration](supa
 if not already applied, then run the [player visibility upgrade](supabase/migrations/20261230000000_campaign_player_visibility.sql)
 and [NPC conversion upgrade](supabase/migrations/20261231000000_cloud_roster_npc_conversion.sql), then the
 [Dossiers and deletion upgrade](supabase/migrations/20270101000000_roster_dossiers_and_deletion.sql)
+and [character status upgrade](supabase/migrations/20270101150000_roster_character_status.sql)
 in order in the same project's **Supabase SQL Editor**. No Discord OAuth changes are required.
 
 - Anyone who signs in through Discord can see published NPCs in **Cloud Roster**.
@@ -125,6 +126,7 @@ in order in the same project's **Supabase SQL Editor**. No Discord OAuth changes
 - The upgrade makes previously published NPCs GM-only once, so the GM can review their Dossiers before republishing. Turning off a switch blocks future access but cannot recall what someone already saw or copied.
 - Saving or submitting a cloud copy leaves your local sheet unchanged. The display/PDF portraits are kept, but the uncropped original stays local. A cloud sheet can be up to 2 MB.
 - Local sheet edits and player Dossier drafts save automatically in the browser. Use **Save to cloud** for GM edits to the roster sheet or PC Dossier. NPC Dossiers and GM Notes have their own **Save** buttons.
+- The GM can switch **Inactive** and **Deceased** independently on a cloud sheet. Each switch saves immediately. Either status takes the character out of the default **Active** roster view. Use **Character status** to find inactive or deceased sheets with the usual access permissions.
 - **Delete cloud character** on a GM’s roster card permanently removes that cloud record, its Dossier, GM Notes, and associations after confirmation. Existing browser-local copies are not deleted.
 - Cloud sheets use explicit saves and check for a newer revision before writing.
   If another device edits the same sheet, reopen it from the roster before

@@ -21,6 +21,7 @@
         <div class="roster-filters mb-5">
           <v-text-field v-model="search" label="Search by character name" density="compact" variant="outlined" hide-details />
           <v-select v-model="cult" :items="cultOptions" label="Cult" clearable density="compact" variant="outlined" hide-details />
+          <v-select v-model="status" :items="statusFilters" label="Character status" density="compact" variant="outlined" hide-details />
           <v-select v-if="gm" v-model="filter" :items="filters" label="Show" density="compact" variant="outlined" hide-details />
           <v-select v-if="gm" v-model="associatedPc" :items="pcOptions" label="Associated Player Character" clearable density="compact" variant="outlined" hide-details />
         </div>
@@ -36,6 +37,9 @@
               <v-chip size="small" :color="row.player_facing || row.pc_player_facing ? 'green' : undefined">
                 {{ row.is_npc ? (row.player_facing ? 'Player Facing NPC' : 'GM Only NPC') : row.pc_player_facing ? 'Player Facing PC' : `PC · ${campaignStatusLabels[row.review_status]}` }}
               </v-chip>
+              <template v-for="{ key, label } in campaignLifecycle" :key="key">
+                <v-chip v-if="row[key]" size="small" class="ms-1">{{ label }}</v-chip>
+              </template>
             </v-card-text>
             <div class="roster-actions pa-3 pt-0">
               <v-btn block variant="outlined" :disabled="working" @click="emit('open', row)">{{ gm ? 'Open sheet' : 'View sheet' }}</v-btn>
@@ -115,9 +119,9 @@ import { useI18n } from 'vue-i18n'
 import ImageCropperDialog from './ImageCropperDialog.vue'
 import RosterPortrait from './RosterPortrait.vue'
 import {
-  CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, deleteCampaignCharacter, getCampaignCharacter,
+  CampaignConflict, CampaignSheetTooLarge, campaignLifecycle, campaignStatusLabels, deleteCampaignCharacter, getCampaignCharacter,
   isRosterSetupError, listCampaignEntries, listNpcLinks, optionalNpcTabs, setNpcLink, updateCampaignCardPortrait,
-  updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type NpcTab, type ReviewStatus
+  updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type CampaignLifecycleFlag, type NpcTab, type ReviewStatus
 } from '@/store/campaignRoster'
 
 const props = defineProps<{ accountId: string; gm: boolean }>()
@@ -132,6 +136,7 @@ const error = ref('')
 const notice = ref('')
 const search = ref('')
 const cult = ref<string | null>(null)
+const status = ref<'active' | CampaignLifecycleFlag>('active')
 const filter = ref('all')
 const associatedPc = ref<string | null>(null)
 const manageId = ref<string | null>(null)
@@ -151,6 +156,10 @@ const filters = [
   { title: 'All PCs', value: 'pcs' }, { title: 'Player Facing NPCs', value: 'facing' },
   { title: 'GM Only NPCs', value: 'private' }
 ]
+const statusFilters = [
+  { title: 'Active', value: 'active' },
+  ...campaignLifecycle.map(({ key, label }) => ({ title: label, value: key }))
+]
 
 function cultLabel(value: string | null) {
   if (!value) return 'No Cult'
@@ -165,6 +174,7 @@ const pcOptions = computed(() => entries.value.filter(row => !row.is_npc && row.
 const visible = computed(() => entries.value.filter(row => {
   if (!row.character_name.toLowerCase().includes(search.value.trim().toLowerCase())) return false
   if (cult.value !== null && cult.value !== (row.cult || '')) return false
+  if (status.value === 'active' ? row.is_inactive || row.is_deceased : !row[status.value]) return false
   if (!props.gm) return true
   if (associatedPc.value && association.value[row.id] !== associatedPc.value) return false
   if (filter.value === 'submitted') return row.review_status === 'submitted'
@@ -307,6 +317,7 @@ watch(() => [props.accountId, props.gm], () => {
   approvalTarget.value = null
   deletionTarget.value = null
   cropTarget.value = null
+  status.value = 'active'
   notice.value = ''
   void refresh()
 }, { immediate: true })

@@ -209,6 +209,16 @@
           <v-btn v-if="canSubmitSavedDraft" size="small" color="primary" @click="saveCloud(true)" :disabled="cloudBusy">
             Submit saved draft for GM approval
           </v-btn>
+          <template v-if="canEditCloud">
+            <v-switch v-for="{ key, label } in campaignLifecycle" :key="key" :label="label"
+              :model-value="cloudEntry[key] === true" :disabled="cloudBusy" hide-details density="compact"
+              color="primary" @update:model-value="value => saveCloudStatus(key, value === true)" />
+          </template>
+          <template v-else>
+            <template v-for="{ key, label } in campaignLifecycle" :key="key">
+              <v-chip v-if="cloudEntry[key]" size="small">{{ label }}</v-chip>
+            </template>
+          </template>
         </template>
         <template v-else>
           <v-btn size="small" color="primary" @click="copyToCloud(false, true)" :disabled="cloudBusy">Submit for GM approval</v-btn>
@@ -319,8 +329,9 @@ import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
 import { getCloudCopyId, getPrivateSheetId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
 import { appendDossierPages } from '@/util/dossierPdf'
-import { CampaignConflict, CampaignSheetTooLarge, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, normalizeCloudSheet,
-  loadGmDossier, normalizeDossier, updateCampaignCharacter, type CampaignCharacter, type CampaignEntry, type Dossier } from '@/store/campaignRoster'
+import { CampaignConflict, CampaignSheetTooLarge, campaignLifecycle, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter,
+  isRosterStatusSetupError, normalizeCloudSheet, loadGmDossier, normalizeDossier, updateCampaignCharacter,
+  type CampaignCharacter, type CampaignEntry, type CampaignLifecycleFlag, type Dossier } from '@/store/campaignRoster'
 import config from '@/config'
 import { useCharacterStore } from '@/store'
 import type { Character } from '@/store/character'
@@ -766,6 +777,25 @@ async function saveCloud(submit: boolean) {
     notifyCloud(submit ? 'Submitted for GM review.' : 'Saved to the campaign roster.')
   } catch (error) {
     if (accountId.value === user) notifyCloud(cloudError(error), true)
+  } finally {
+    cloudBusy.value = false
+  }
+}
+
+async function saveCloudStatus(flag: CampaignLifecycleFlag, value: boolean) {
+  const entry = cloudEntry.value
+  const user = accountId.value
+  if (!entry || !user || !canEditCloud.value || cloudBusy.value || !!entry[flag] === value) return
+  cloudBusy.value = true
+  try {
+    const updated = await updateCampaignCharacter(entry, { [flag]: value })
+    if (accountId.value !== user || !canEditCloud.value || cloudEntry.value?.id !== entry.id) return
+    cloudEntry.value = updated
+    notifyCloud('Character status saved to the roster.')
+  } catch (error) {
+    if (accountId.value === user && canEditCloud.value) notifyCloud(isRosterStatusSetupError(error)
+      ? 'Apply the Cloud Roster status upgrade in Supabase before changing a character’s status.'
+      : cloudError(error), true)
   } finally {
     cloudBusy.value = false
   }

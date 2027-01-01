@@ -1,7 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { useCharacterStore } from '@/store'
-import { CampaignConflict, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCardPortrait, updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
+import { CampaignConflict, listCampaignEntries, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCardPortrait,
+  updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
 
 vi.mock('@/auth/supabase', () => ({ supabase: { from: vi.fn() } }))
 import { supabase } from '@/auth/supabase'
@@ -74,6 +75,35 @@ describe('campaign character data', () => {
       eq: vi.fn(() => request), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }) }
     vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
     await expect(updateCampaignCharacter(row, { review_status: 'approved' })).rejects.toBeInstanceOf(CampaignConflict)
+    expect(request.eq.mock.calls).toEqual([['id', row.id], ['revision', row.revision]])
+  })
+
+  it('keeps the roster readable before the status upgrade is applied', async () => {
+    const row: CampaignEntry = { id: 'character-id', owner_id: 'owner', character_name: 'Ori', cult: null,
+      is_npc: false, player_facing: false, review_status: 'approved', revision: 2, updated_at: 'now' }
+    const request = {
+      select: vi.fn((_fields: string) => request),
+      order: vi.fn(() => request),
+      range: vi.fn(() => request),
+      overrideTypes: vi.fn().mockResolvedValueOnce({
+        data: null, error: { code: '42703', message: 'column campaign_characters.is_inactive does not exist' }
+      }).mockResolvedValueOnce({ data: [row], error: null })
+    }
+    vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+    await expect(listCampaignEntries(true)).resolves.toEqual([row])
+    expect(request.select.mock.calls.map(([fields]) => fields.includes('is_inactive'))).toEqual([true, false])
+  })
+
+  it('saves one character status with its revision and retains the other status', async () => {
+    const row: CampaignEntry = { id: 'character-id', owner_id: 'owner', character_name: 'Ori', cult: null,
+      is_npc: false, player_facing: false, review_status: 'approved', revision: 2, updated_at: 'now' }
+    const request = { update: vi.fn(() => request), select: vi.fn(() => request),
+      eq: vi.fn(() => request), maybeSingle: vi.fn().mockResolvedValue({ data: { ...row, revision: 3 }, error: null }) }
+    vi.mocked(supabase!.from).mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+    await expect(updateCampaignCharacter({ ...row, is_inactive: true }, { is_deceased: true })).resolves.toMatchObject({
+      revision: 3, is_inactive: true, is_deceased: true
+    })
+    expect(request.update).toHaveBeenCalledWith({ is_deceased: true })
     expect(request.eq.mock.calls).toEqual([['id', row.id], ['revision', row.revision]])
   })
 
