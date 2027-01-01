@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { useCharacterStore } from '@/store'
-import { CampaignConflict, listCampaignEntries, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCardPortrait,
+import { CampaignConflict, getLinkedCampaignCharacter, listCampaignEntries, loadCampaignPortrait, normalizeCloudSheet, updateCampaignCardPortrait,
   updateCampaignCharacter, type CampaignEntry } from '@/store/campaignRoster'
 
 vi.mock('@/auth/supabase', () => ({ supabase: { from: vi.fn() } }))
@@ -10,6 +10,32 @@ import { supabase } from '@/auth/supabase'
 const sample = { storageVersion: 'v1', name: 'Ori', attributes: [], skills: [], origins: [] }
 
 describe('campaign character data', () => {
+  it.each(['owner', 'published', 'unavailable'] as const)('opens a cloud character link using roster permissions (%s)', async access => {
+    const row = { id: 'character-id', owner_id: access === 'owner' ? 'owner' : null, sheet: sample, is_inactive: true }
+    const from = vi.mocked(supabase!.from)
+    from.mockClear()
+    const request = {
+      select: vi.fn(() => request), eq: vi.fn(() => request),
+      maybeSingle: vi.fn(),
+      overrideTypes: vi.fn().mockResolvedValueOnce({ data: access === 'owner' ? row : null, error: null })
+        .mockResolvedValueOnce({ data: access === 'published' ? row : null, error: null })
+    }
+    request.maybeSingle.mockReturnValue(request)
+    if (access === 'published') request.maybeSingle.mockReturnValueOnce(request).mockReturnValueOnce(request)
+      .mockResolvedValueOnce({ data: { dossier: { biography: 'Public bio' } }, error: null })
+    from.mockReturnValue(request as unknown as ReturnType<NonNullable<typeof supabase>['from']>)
+    const character = await getLinkedCampaignCharacter(row.id)
+    if (access === 'unavailable') expect(character).toBeNull()
+    else expect(character).toMatchObject({ owner_id: row.owner_id, is_inactive: true, sheet: { name: 'Ori' } })
+    const sources = access === 'owner' ? ['campaign_characters'] : ['campaign_characters', 'campaign_player_npcs']
+    if (access === 'published') {
+      sources.push('campaign_player_dossiers')
+      expect(character?.dossier?.biography).toBe('Public bio')
+    }
+    expect(from.mock.calls.flat()).toEqual(sources)
+    expect(request.eq.mock.calls).toEqual(sources.map(() => ['id', row.id]))
+  })
+
   it('round-trips a regular character without carrying private or deployment data', () => {
     setActivePinia(createPinia())
     const store = useCharacterStore()

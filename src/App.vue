@@ -11,7 +11,7 @@
         <v-sheet color="grey-darken-4" class="pl-4"> </v-sheet>
         <v-divider></v-divider>
         <v-list>
-          <DiscordAccount />
+          <DiscordAccount ref="discordAccount" />
           <v-list-item
             role="button"
             link
@@ -162,7 +162,20 @@
         </template>
       </v-app-bar>
     </div>
-    <v-main v-if="campaignRosterMode && accountId">
+    <v-main v-if="linkedCloudId">
+      <div class="pa-4 pa-md-7">
+        <v-alert v-if="cloudLinkError" type="error" variant="tonal" class="mb-3">{{ cloudLinkError }}</v-alert>
+        <v-alert v-else-if="!accountReady || accountId" type="info" variant="tonal">Opening cloud character…</v-alert>
+        <v-alert v-else type="info" variant="tonal" class="mb-3">Sign in with Discord to open this cloud character.</v-alert>
+        <v-btn v-if="accountReady && !accountId" color="primary" :disabled="discordAccount?.busy ?? true"
+          @click="discordAccount?.signIn()">{{ $t('messages.discordAccount.signIn') }}</v-btn>
+        <template v-if="cloudLinkError && accountId">
+          <v-btn variant="tonal" class="me-2" @click="openCloudCharacter(linkedCloudId)">Retry</v-btn>
+          <v-btn variant="text" @click="openCampaignRoster">Back to roster</v-btn>
+        </template>
+      </div>
+    </v-main>
+    <v-main v-else-if="campaignRosterMode && accountId">
       <CampaignRoster :key="accountId" :account-id="accountId" :gm="isCampaignGm" @open="openCloudCharacter" />
     </v-main>
     <v-main v-else-if="charactersGalleryMode" class="bg-grey-darken-4">
@@ -201,6 +214,7 @@
         <template v-if="cloudEntry">
           <span class="mr-2">{{ cloudLabel }}</span>
           <v-btn size="small" variant="text" @click="openCampaignRoster" :disabled="cloudBusy">Back to roster</v-btn>
+          <v-btn size="small" variant="tonal" @click="copyCloudCharacterLink">Copy character link</v-btn>
           <template v-if="canEditCloud">
             <v-btn size="small" variant="tonal" @click="saveCloud(false)" :disabled="!cloudDirty || cloudBusy">Save to cloud</v-btn>
             <span v-if="cloudDirty" class="text-caption" role="status">Unsaved changes</span>
@@ -304,7 +318,7 @@
       </v-card>
     </v-overlay>
   </v-app>
-  <SplashScreen />
+  <SplashScreen v-if="!initialCloudId" />
   <TrigLawOverlay />
   <MesmerizedOverlay />
 </template>
@@ -329,7 +343,7 @@ import CampaignRoster from '@/components/CampaignRoster.vue'
 import { useCampaignGm } from '@/auth/useCampaignGm'
 import { getCloudCopyId, getPrivateSheetId, loadLocalDossier, storeLocalDossier } from '@/store/privateSheetLink'
 import { appendDossierPages } from '@/util/dossierPdf'
-import { CampaignConflict, CampaignSheetTooLarge, campaignLifecycle, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter,
+import { CampaignConflict, CampaignSheetTooLarge, campaignLifecycle, campaignStatusLabels, createCampaignCharacter, getCampaignCharacter, getLinkedCampaignCharacter,
   isRosterStatusSetupError, normalizeCloudSheet, loadGmDossier, normalizeDossier, updateCampaignCharacter,
   type CampaignCharacter, type CampaignEntry, type CampaignLifecycleFlag, type Dossier } from '@/store/campaignRoster'
 import config from '@/config'
@@ -355,6 +369,7 @@ import { useDisplay, useTheme } from 'vuetify'
 import type { VFileInput, VForm } from 'vuetify/components'
 import Editor from './components/EditorTab.vue'
 import { decodeCharacter } from '@/util/share'
+import { clearCloudCharacterLink, cloudCharacterLink, readCloudCharacterId } from '@/util/cloudCharacterLink'
 import { downloadCharacterJson, parseCharacterJson, serializeCharacterJson, snapshotCharacterJsonFields } from '@/util/characterJson'
 import { useApplicationStore } from './store/application'
 import { ranksByCult } from '@/config/cults/cults'
@@ -368,8 +383,13 @@ const ownCharSnackbar = ref(false)
 const incomingShare = new URLSearchParams(window.location.hash.slice(1))
 const openedFromShare = ref(incomingShare.has('bb') || incomingShare.has('view'))
 const accountId = ref<string | null>(null)
+const accountReady = ref(false)
+const discordAccount = ref<InstanceType<typeof DiscordAccount> | null>(null)
+const initialCloudId = readCloudCharacterId()
+const linkedCloudId = ref(initialCloudId)
+const cloudLinkError = ref('')
 const localDossierOwner = computed(() => accountId.value ?? 'offline')
-const gmUserId = useCampaignGm(accountId)
+const gmUserId = useCampaignGm(accountId, accountReady)
 const isCampaignGm = computed(() => !!accountId.value && gmUserId.value === accountId.value)
 const cloudEntry = ref<CampaignEntry | null>(null)
 const cloudDossier = ref<Dossier>(normalizeDossier(null))
@@ -485,7 +505,19 @@ function notifyCloud(message: string, error = false) {
   cloudMessageVisible.value = true
 }
 
+async function copyCloudCharacterLink() {
+  if (!cloudEntry.value) return
+  const url = cloudCharacterLink(cloudEntry.value.id)
+  try {
+    await navigator.clipboard.writeText(url)
+    notifyCloud('Character link copied.')
+  } catch {
+    window.prompt('Copy the character link', url)
+  }
+}
+
 onMounted(async () => {
+  if (linkedCloudId.value) return
   const bbKey = incomingShare.get('bb')
   const viewParam = incomingShare.get('view')
 
@@ -618,11 +650,11 @@ const npcTab = ref('detailed')
 
 // Invalidate pending downloads when the account, sheet, or permission changes.
 let exportGeneration = 0
-watch([accountId, isCampaignGm, canDownloadCharacter, showLocalDossier, utilityMode, () => cloudEntry.value?.id, () => store.characterName],
+watch([accountId, isCampaignGm, canDownloadCharacter, showLocalDossier, utilityMode, linkedCloudId, () => cloudEntry.value?.id, () => store.characterName],
   () => { exportGeneration++ }, { flush: 'sync' })
 
 function characterExportToken(): number | null {
-  return canDownloadCharacter.value && utilityMode.value === null && store.characterName ? exportGeneration : null
+  return canDownloadCharacter.value && !linkedCloudId.value && utilityMode.value === null && store.characterName ? exportGeneration : null
 }
 
 async function appendExportDossier(pdf: Parameters<typeof appendDossierPages>[0], token: number, locale: 'en' | 'fr') {
@@ -643,6 +675,8 @@ async function appendExportDossier(pdf: Parameters<typeof appendDossierPages>[0]
 ;(window as any).__currentTab = tab
 
 const setUtilityMode = (mode: UtilityMode) => {
+  linkedCloudId.value = null
+  clearCloudCharacterLink()
   utilityMode.value = mode
 }
 
@@ -673,7 +707,7 @@ function showCloudCharacter(entry: CampaignEntry, sheet: Character, dossier?: Do
     throw error
   }
   tab.value = 'edit'
-  setUtilityMode(null)
+  utilityMode.value = null
   showNavigationDrawer.value = !mobile.value
 }
 
@@ -690,18 +724,30 @@ async function rosterDossierFor(entry: CampaignCharacter, user: string): Promise
   return entry.dossier
 }
 
-async function openCloudCharacter(row: CampaignEntry) {
+async function openCloudCharacter(target: CampaignEntry | string) {
   const user = accountId.value
   if (!user || cloudBusy.value) return
+  const fromLink = typeof target === 'string'
+  const isCurrent = () => accountId.value === user &&
+    (fromLink ? linkedCloudId.value === target : campaignRosterMode.value && !linkedCloudId.value)
+  const reportError = (message: string) => {
+    if (!isCurrent()) return
+    if (fromLink) cloudLinkError.value = message
+    else notifyCloud(message, true)
+  }
+  cloudLinkError.value = ''
   cloudBusy.value = true
   try {
-    const entry = await getCampaignCharacter(row.id, row.owner_id === null)
-    if (accountId.value !== user || !campaignRosterMode.value) return
-    if (!entry) return notifyCloud('This sheet is no longer available to your account.', true)
+    const entry = fromLink ? await getLinkedCampaignCharacter(target)
+      : await getCampaignCharacter(target.id, target.owner_id === null)
+    if (!isCurrent()) return
+    if (!entry) return reportError('This sheet is unavailable to your account.')
     const dossier = await rosterDossierFor(entry, user)
-    if (accountId.value === user && campaignRosterMode.value) showCloudCharacter(entry, entry.sheet, dossier)
+    if (!isCurrent()) return
+    showCloudCharacter(entry, entry.sheet, dossier)
+    if (fromLink) linkedCloudId.value = null
   } catch (error) {
-    if (accountId.value === user) notifyCloud(cloudError(error), true)
+    reportError(cloudError(error))
   } finally {
     cloudBusy.value = false
   }
@@ -811,9 +857,16 @@ function openCampaignRoster() {
 watch(accountId, (user) => {
   cloudMessageVisible.value = false
   clearCloud()
+  linkedCloudId.value = readCloudCharacterId()
+  cloudLinkError.value = ''
+  if (linkedCloudId.value) return
   if (user && !openedFromShare.value && !store.characterName && utilityMode.value === null) setUtilityMode('campaign')
   else if (!user && campaignRosterMode.value) setUtilityMode(null)
 }, { flush: 'sync' })
+
+watch([accountReady, accountId, linkedCloudId, cloudBusy], ([ready, user, id, busy]) => {
+  if (ready && user && id && !busy && !cloudLinkError.value) void openCloudCharacter(id)
+})
 
 watch(isCampaignGm, (gm) => {
   if (!gm && cloudEntry.value && !publishedView.value) {

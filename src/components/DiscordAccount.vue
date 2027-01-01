@@ -29,6 +29,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mdiAccountCircleOutline, mdiLogin } from '@mdi/js'
 import { clearFailedAuthCallback, getDiscordReturnUrl, supabase } from '@/auth/supabase'
+import { rememberCloudCharacterReturn } from '@/util/cloudCharacterLink'
 
 const { t } = useI18n()
 const signedIn = ref(false)
@@ -65,6 +66,7 @@ async function signIn() {
   error.value = ''
   busy.value = true
   try {
+    rememberCloudCharacterReturn()
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider: 'discord',
       options: { redirectTo: getDiscordReturnUrl(window.location.origin, import.meta.env.BASE_URL) }
@@ -75,6 +77,8 @@ async function signIn() {
     busy.value = false
   }
 }
+
+defineExpose({ signIn, busy })
 
 async function signOut() {
   if (!supabase || busy.value) return

@@ -118,6 +118,10 @@ export async function getCampaignCharacter(id: string, published = false): Promi
   return { ...data, sheet: normalizeCloudSheet(data.sheet), dossier: normalizeDossier(dossier.data.dossier) }
 }
 
+export async function getLinkedCampaignCharacter(id: string): Promise<CampaignCharacter | null> {
+  return (await getCampaignCharacter(id)) ?? getCampaignCharacter(id, true)
+}
+
 export async function loadGmDossier(characterId: string, ownerId: string): Promise<Dossier | null> {
   const { data, error } = await client().from('character_gm_sheets').select('content')
     .eq('owner_id', ownerId).eq('character_id', characterId).eq('sheet_type', 'dossier').maybeSingle()

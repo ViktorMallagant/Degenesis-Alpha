@@ -1,7 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
+import { restoreCloudCharacterReturn } from '@/util/cloudCharacterLink'
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+
+// Restore the pinned destination before the auth client consumes the callback URL.
+if (projectUrl && publishableKey?.startsWith('sb_publishable_')) restoreCloudCharacterReturn()
 
 // Auth is optional for local development and does not own character storage.
 export const supabase = projectUrl && publishableKey?.startsWith('sb_publishable_')

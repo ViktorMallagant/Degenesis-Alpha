@@ -127,6 +127,7 @@ in order in the same project's **Supabase SQL Editor**. No Discord OAuth changes
 - Saving or submitting a cloud copy leaves your local sheet unchanged. The display/PDF portraits are kept, but the uncropped original stays local. A cloud sheet can be up to 2 MB.
 - Local sheet edits and player Dossier drafts save automatically in the browser. Use **Save to cloud** for GM edits to the roster sheet or PC Dossier. NPC Dossiers and GM Notes have their own **Save** buttons.
 - The GM can switch **Inactive** and **Deceased** independently on a cloud sheet. Each switch saves immediately. Either status takes the character out of the default **Active** roster view. Use **Character status** to find inactive or deceased sheets with the usual access permissions.
+- Use **Copy character link** on a cloud sheet to share a direct link, for example in a pinned Discord post. The link takes visitors to the sheet after Discord sign-in and uses the existing roster permissions.
 - **Delete cloud character** on a GM’s roster card permanently removes that cloud record, its Dossier, GM Notes, and associations after confirmation. Existing browser-local copies are not deleted.
 - Cloud sheets use explicit saves and check for a newer revision before writing.
   If another device edits the same sheet, reopen it from the roster before

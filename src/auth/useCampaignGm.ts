@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted, ref, readonly, type Ref } from 'vue'
 import { supabase } from './supabase'
 
-export function useCampaignGm(accountId?: Ref<string | null>) {
+export function useCampaignGm(accountId?: Ref<string | null>, accountReady?: Ref<boolean>) {
   const gmUserId = ref<string | null>(null)
   let subscription: { unsubscribe: () => void } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -9,15 +9,22 @@ export function useCampaignGm(accountId?: Ref<string | null>) {
 
   onMounted(() => {
     const client = supabase
-    if (!client) return
+    if (!client) {
+      if (accountReady) accountReady.value = true
+      return
+    }
 
     subscription = client.auth.onAuthStateChange((_event, session) => {
       const account = session?.user.id ?? null
+      if (accountReady) accountReady.value = false
       if (accountId) accountId.value = account
       const current = ++generation
       clearTimeout(timer)
       if (account !== gmUserId.value) gmUserId.value = null
-      if (!account) return
+      if (!account) {
+        if (accountReady) accountReady.value = true
+        return
+      }
 
       // Run the database call after the Supabase auth callback has released its lock.
       timer = setTimeout(async () => {
@@ -29,7 +36,10 @@ export function useCampaignGm(accountId?: Ref<string | null>) {
         } catch {
           // Unconfigured or unavailable backend: do not grant access.
         }
-        if (current === generation) gmUserId.value = allowed ? account : null
+        if (current === generation) {
+          gmUserId.value = allowed ? account : null
+          if (accountReady) accountReady.value = true
+        }
       }, 0)
     }).data.subscription
   })
